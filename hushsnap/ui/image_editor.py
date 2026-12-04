@@ -1771,17 +1771,18 @@ class ImageEditorWindow(QtWidgets.QWidget):
         scaled = pm.scaled(
             w, h,
             QtCore.Qt.AspectRatioMode.IgnoreAspectRatio,
-            QtCore.Qt.TransformationMode.SmoothTransformation,
+            # Drag previews are regenerated on every mouse move. Favor
+            # responsiveness here; _apply_resize uses Lanczos for the final.
+            QtCore.Qt.TransformationMode.FastTransformation,
         )
         annot = self._annotations_pixmap
         if annot and not annot.isNull():
             annot_scaled = annot.scaled(
                 w, h,
                 QtCore.Qt.AspectRatioMode.IgnoreAspectRatio,
-                QtCore.Qt.TransformationMode.SmoothTransformation,
+                QtCore.Qt.TransformationMode.FastTransformation,
             )
             painter = QtGui.QPainter(scaled)
-            painter.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform, True)
             painter.drawPixmap(0, 0, annot_scaled)
             painter.end()
         self._set_preview_pixmap(scaled)

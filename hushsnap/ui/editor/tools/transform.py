@@ -438,14 +438,15 @@ class CropTool(BaseTool):
             offset.x(), offset.y(), pm.width() * scale, pm.height() * scale,
         )
         painter.save()
-        painter.setClipRect(image_bounds)
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         painter.setPen(QtGui.QPen(QtGui.QColor(BRAND_GREEN), 2.0))
         painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
         painter.drawRect(frame)
 
         # Keep handles above the frame while preserving their image-relative
-        # size; the green outline itself stays a constant screen-space width.
+        # size. Clip handles at image edges as before; the frame is deliberately
+        # not clipped so its stroke stays full-width when crop bounds touch them.
+        painter.setClipRect(image_bounds)
         corner_sz, edge_sz = 11.0 * scale, 9.0 * scale
         painter.setPen(QtGui.QPen(QtGui.QColor("#1a1a1a"), 2.0 * scale))
         painter.setBrush(QtGui.QBrush(QtGui.QColor("#ffffff")))
@@ -881,6 +882,8 @@ class ResizeTool(BaseTool):
         self._dragging: Optional[str] = None  # handle name, or "pan"
         self._target = QtCore.QSizeF(0, 0)   # current preview size (image px)
         self._anchor_img = QtCore.QPointF()  # anchored opposite edge/corner (image px)
+        self._resize_drag_origin = QtCore.QPointF()
+        self._resize_drag_scale = 1.0
         self._pan_start = QtCore.QPoint()    # global pos at pan start
         # Apply/Cancel buttons are shared with CropTool and RotateTool.
         self._action_cancel: Optional[QtWidgets.QPushButton] = None
@@ -963,6 +966,8 @@ class ResizeTool(BaseTool):
                 pm.height() if ay_sign > 0 else (pm.height() / 2.0 if ay_sign == 0 else 0.0),
             )
             self._target = QtCore.QSizeF(pm.width(), pm.height())
+            self._resize_drag_origin = event.globalPosition()
+            self._resize_drag_scale = self._editor._effective_scale()
             return True
         # Not on a handle: pan the canvas (like the crop tool), so the user can
         # reposition the image without switching tools.
@@ -1002,9 +1007,22 @@ class ResizeTool(BaseTool):
             return True
 
         sx, sy = self._HANDLES[self._dragging]
-        mouse_img = _widget_to_image_f(self._editor, canvas, event.position())
         ax, ay = self._anchor_img.x(), self._anchor_img.y()
-        vx, vy = mouse_img.x() - ax, mouse_img.y() - ay
+        # Map movement from the original mouse-down point using the original
+        # zoom. The live preview changes canvas size/centering on every move;
+        # remapping through that changing geometry creates a feedback loop and
+        # makes the handle feel resistant.
+        delta = event.globalPosition() - self._resize_drag_origin
+        scale = max(self._resize_drag_scale, 1e-6)
+        start_handle_x = (self._editor._display_pixmap.width() if sx > 0
+                          else 0.0 if sx < 0
+                          else self._editor._display_pixmap.width() / 2.0)
+        start_handle_y = (self._editor._display_pixmap.height() if sy > 0
+                          else 0.0 if sy < 0
+                          else self._editor._display_pixmap.height() / 2.0)
+        mouse_x = start_handle_x + delta.x() / scale
+        mouse_y = start_handle_y + delta.y() / scale
+        vx, vy = mouse_x - ax, mouse_y - ay
 
         orig = self._editor._display_pixmap
         orig_w = orig.width()
@@ -1047,6 +1065,7 @@ class ResizeTool(BaseTool):
         if self._dragging:
             name = self._dragging
             self._dragging = None
+            self._resize_drag_origin = QtCore.QPointF()
             w, h = int(round(self._target.width())), int(round(self._target.height()))
             orig = self._editor._display_pixmap
             if (w, h) != (orig.width(), orig.height()) and w > 0 and h > 0:
