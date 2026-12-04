@@ -108,8 +108,8 @@ class ImageEditorWindow(QtWidgets.QWidget):
         # atomic undo unit, committed on tool deactivate. See
         # _begin/_commit/_cancel_transform_session.
         self._transform_active = False
-        # Set by Apply/Cancel right before they switch to pan, so the toolbar
-        # lock in _activate_tool lets the exit through (see _activate_tool).
+        # Set before a transform exits to pan after Apply/Cancel; this is a
+        # one-shot escape hatch, not a persistent mode.
         self._exiting_transform = False
         # Tool-local resampling bases (only the active tool uses its own):
         # rotate samples from _rotate_base_image every release so repeated
@@ -747,21 +747,35 @@ class ImageEditorWindow(QtWidgets.QWidget):
         }
 
     def _activate_tool(self, tool_id: str) -> None:
-        # Lock the toolbar during a transform session: switching to an editing
-        # tool (brush, text, …) is refused, because that would leave the
-        # session half-baked — annotations merged into pixels with no signal,
-        # the core source of user confusion. Exiting to pan is allowed (pan
-        # never edits, so a baked image is safe to view); the floating Apply /
-        # Cancel buttons and Esc are the intended exit paths and set
-        # _exiting_transform to bypass this guard entirely.
         if (self._transform_active and not self._exiting_transform
-                and self._active_tool is not None
-                and tool_id != self._active_tool.tool_id()
-                and tool_id != "pan"):
-            # Re-check the current tool's button so the toolbar reflects that
-            # the switch was refused, not silently swallowed.
+                and self._active_tool is not None):
+            active_id = self._active_tool.tool_id()
+            if tool_id == active_id:
+                # A checkable tool button can toggle off when clicked again;
+                # keep the active transform selected without restarting it.
+                for tid, btn in self._tool_buttons.items():
+                    btn.setChecked(tid == active_id)
+                return
+
+            # Leaving a transform by choosing another tool commits the
+            # current preview first. Esc and Cancel remain the discard paths.
+            apply_method = {
+                "crop": "apply_crop",
+                "rotate": "apply_rotation",
+                "resize": "apply_resize",
+            }.get(active_id)
+            if apply_method:
+                getattr(self._active_tool, apply_method)()
+            if self._transform_active:
+                # A crop below the valid minimum cannot be applied; keep that
+                # session active so it is not silently discarded.
+                for tid, btn in self._tool_buttons.items():
+                    btn.setChecked(tid == active_id)
+                return
+
+        if self._active_tool and tool_id == self._active_tool.tool_id():
             for tid, btn in self._tool_buttons.items():
-                btn.setChecked(tid == self._active_tool.tool_id())
+                btn.setChecked(tid == tool_id)
             return
         for tid, btn in self._tool_buttons.items():
             btn.setChecked(tid == tool_id)
@@ -788,9 +802,8 @@ class ImageEditorWindow(QtWidgets.QWidget):
         so mid-session undo/redo are disabled (Esc abandons instead). Hiding
         the buttons communicates that: visible = usable.
 
-        During a transform the toolbar is also locked (see _activate_tool):
-        every tool button except the active transform is disabled so it reads
-        as unavailable, not silently clickable.
+        Tool buttons stay enabled during transforms: selecting another tool
+        commits the current transform and then switches to that tool.
         """
         hide = self._transform_active
         for w in (self._undo_btn, self._redo_btn):
@@ -800,9 +813,8 @@ class ImageEditorWindow(QtWidgets.QWidget):
                 w.setEnabled(False)
             if self._redo_shift_sc is not None:
                 self._redo_shift_sc.setEnabled(False)
-            active_id = self._active_tool.tool_id() if self._active_tool else None
-            for tid, btn in self._tool_buttons.items():
-                btn.setEnabled(tid == active_id)
+            for btn in self._tool_buttons.values():
+                btn.setEnabled(True)
         else:
             # Re-sync enabled state with the actual stacks now that the
             # buttons are visible again, and re-enable the whole toolbar.

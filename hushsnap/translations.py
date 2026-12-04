@@ -158,7 +158,7 @@ UI_TEXT = {
         "editor_fill": "Fill",
         "editor_double_arrow": "Double Arrow",
 
-        "editor_crop_instruction": "Drag handles to crop, Enter to confirm, Esc to cancel",
+        "editor_crop_instruction": "Drag handles to crop, Enter to apply, Esc to cancel",
         "editor_crop_confirm": "Crop",
         "editor_crop_cancel": "Cancel",
         "editor_apply": "Apply",
@@ -171,13 +171,13 @@ UI_TEXT = {
         "editor_rotate_angle": "Angle",
         "editor_rotate_expand": "Expand canvas to fit",
         "editor_rotate_reset_angle": "Reset Angle",
-        "editor_rotate_instruction": "Drag the handle above the image to rotate; Shift snaps to 15°, Enter confirms, Esc cancels",
+        "editor_rotate_instruction": "Drag the handle above the image to rotate; Shift snaps to 15°, Enter applies, Esc cancels",
 
         "tool_resize": "Resize",
         "editor_resize_title": "Resize Image",
         "editor_resize_width": "Width",
         "editor_resize_height": "Height",
-        "editor_resize_instruction": "Drag a corner to scale proportionally, an edge to stretch one axis; Enter confirms, Esc cancels",
+        "editor_resize_instruction": "Drag a corner to scale proportionally, an edge to stretch one axis; Enter applies, Esc cancels",
 
         "editor_saved": "Image saved",
         "editor_copied": "Copied to clipboard",
@@ -338,7 +338,7 @@ UI_TEXT = {
         "editor_fill": "填充",
         "editor_double_arrow": "双向箭头",
 
-        "editor_crop_instruction": "拖拽控点裁剪，Enter 确认，Esc 取消",
+        "editor_crop_instruction": "拖拽控点裁剪，Enter 应用，Esc 取消",
         "editor_crop_confirm": "裁剪",
         "editor_crop_cancel": "取消",
         "editor_apply": "应用",
@@ -351,13 +351,13 @@ UI_TEXT = {
         "editor_rotate_angle": "角度",
         "editor_rotate_expand": "扩展画布以适应",
         "editor_rotate_reset_angle": "重置角度",
-        "editor_rotate_instruction": "拖动图像上方的手柄旋转；Shift 吸附 15°，Enter 确认，Esc 取消",
+        "editor_rotate_instruction": "拖动图像上方的手柄旋转；Shift 吸附 15°，Enter 应用，Esc 取消",
 
         "tool_resize": "缩放",
         "editor_resize_title": "缩放图像",
         "editor_resize_width": "宽度",
         "editor_resize_height": "高度",
-        "editor_resize_instruction": "拖动角点等比缩放，拖动边单轴拉伸；Enter 确认，Esc 取消",
+        "editor_resize_instruction": "拖动角点等比缩放，拖动边单轴拉伸；Enter 应用，Esc 取消",
 
         "editor_saved": "已保存",
         "editor_copied": "已复制到剪贴板",
@@ -517,7 +517,7 @@ UI_TEXT = {
         "editor_fill": "填充",
         "editor_double_arrow": "雙向箭頭",
 
-        "editor_crop_instruction": "拖曳控點裁剪，Enter 確認，Esc 取消",
+        "editor_crop_instruction": "拖曳控點裁剪，Enter 套用，Esc 取消",
         "editor_crop_confirm": "裁剪",
         "editor_crop_cancel": "取消",
         "editor_apply": "套用",
@@ -530,13 +530,13 @@ UI_TEXT = {
         "editor_rotate_angle": "角度",
         "editor_rotate_expand": "擴展畫布以符合",
         "editor_rotate_reset_angle": "重設角度",
-        "editor_rotate_instruction": "拖曳影像上方的手柄旋轉；Shift 吸附 15°，Enter 確認，Esc 取消",
+        "editor_rotate_instruction": "拖曳影像上方的手柄旋轉；Shift 吸附 15°，Enter 套用，Esc 取消",
 
         "tool_resize": "縮放",
         "editor_resize_title": "縮放影像",
         "editor_resize_width": "寬度",
         "editor_resize_height": "高度",
-        "editor_resize_instruction": "拖曳角點等比縮放，拖曳邊單軸拉伸；Enter 確認，Esc 取消",
+        "editor_resize_instruction": "拖曳角點等比縮放，拖曳邊單軸拉伸；Enter 套用，Esc 取消",
 
         "editor_saved": "已儲存",
         "editor_copied": "已複製到剪貼簿",
@@ -695,7 +695,7 @@ UI_TEXT = {
         "editor_fill": "塗りつぶし",
         "editor_double_arrow": "両端矢印",
 
-        "editor_crop_instruction": "ハンドルをドラッグしてクロップ、Enterで確定、Escでキャンセル",
+        "editor_crop_instruction": "ハンドルをドラッグしてクロップ、Enterで適用、Escでキャンセル",
         "editor_crop_confirm": "クロップ",
         "editor_crop_cancel": "キャンセル",
         "editor_apply": "適用",
@@ -708,13 +708,13 @@ UI_TEXT = {
         "editor_rotate_angle": "角度",
         "editor_rotate_expand": "キャンバスを拡張して収める",
         "editor_rotate_reset_angle": "角度をリセット",
-        "editor_rotate_instruction": "画像上方のハンドルをドラッグして回転。Shift で 15° 刻み、Enter で確定、Esc でキャンセル",
+        "editor_rotate_instruction": "画像上方のハンドルをドラッグして回転。Shift で 15° 刻み、Enter で適用、Esc でキャンセル",
 
         "tool_resize": "リサイズ",
         "editor_resize_title": "画像をリサイズ",
         "editor_resize_width": "幅",
         "editor_resize_height": "高さ",
-        "editor_resize_instruction": "角をドラッグで等倍リサイズ、辺で一軸方向に伸縮。Enter で確定、Esc でキャンセル",
+        "editor_resize_instruction": "角をドラッグで等倍リサイズ、辺で一軸方向に伸縮。Enter で適用、Esc でキャンセル",
 
         "editor_saved": "保存しました",
         "editor_copied": "クリップボードにコピーしました",

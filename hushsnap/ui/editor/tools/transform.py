@@ -156,8 +156,7 @@ class CropTool(BaseTool):
         self._dragging: Optional[str] = None
         self._drag_start_rect: Optional[QtCore.QRect] = None
         self._drag_start_img: Optional[tuple[int, int]] = None
-        # Action buttons are created by the shared _create_action_buttons
-        # (parented on the viewport so they stay pinned to the window edge).
+        # Action buttons are added to this tool's options row.
         self._action_cancel: Optional[QtWidgets.QPushButton] = None
         self._action_apply: Optional[QtWidgets.QPushButton] = None
 
@@ -392,12 +391,6 @@ class CropTool(BaseTool):
         if r.right() < img_w:
             painter.drawRect(r.right(), r.top(), img_w - r.right(), r.height())
 
-        pen = QtGui.QPen(QtGui.QColor(BRAND_GREEN), 2.5,
-                         QtCore.Qt.PenStyle.SolidLine)
-        painter.setPen(pen)
-        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
-        painter.drawRect(r)
-
         tw, th = r.width() / 3.0, r.height() / 3.0
         gpen = QtGui.QPen(QtGui.QColor(255, 255, 255, 70), 0.5,
                           QtCore.Qt.PenStyle.DashLine)
@@ -412,23 +405,10 @@ class CropTool(BaseTool):
                 QtCore.QPointF(r.right(), r.top() + th * i),
             )
 
-        corner_sz = 11
-        edge_sz = 9
-        # White fill + dark stroke so handles read on any background (matches
-        # ResizeTool): dark outline on light screenshots, white fill on dark.
-        painter.setPen(QtGui.QPen(QtGui.QColor("#1a1a1a"), 2.0))
-        painter.setBrush(QtGui.QBrush(QtGui.QColor("#ffffff")))
-        for name, fn in self._HANDLES.items():
-            hx, hy = fn(r)
-            sz = corner_sz if len(name) == 2 else edge_sz
-            painter.drawRect(QtCore.QRectF(
-                hx - sz / 2.0, hy - sz / 2.0, sz, sz,
-            ))
-
         painter.end()
 
     def on_paint(self, canvas, painter: QtGui.QPainter) -> None:
-        """Draw the crop dimension label in screen space.
+        """Draw crop framing and the dimension label in screen space.
 
         The overlay is at image resolution and gets scaled by the canvas, so
         text painted there is resampled and looks blurry at any zoom other
@@ -443,6 +423,41 @@ class CropTool(BaseTool):
             return
         scale = self._editor._effective_scale()
         offset = canvas._image_offset()
+
+        # Draw the crop boundary in screen space. Painting it into the
+        # image-resolution overlay makes its 2.5 px stroke get resampled with
+        # the image; fractional zoom can make horizontal and vertical edges
+        # appear to have different weights.
+        frame = QtCore.QRectF(
+            offset.x() + r.x() * scale,
+            offset.y() + r.y() * scale,
+            r.width() * scale,
+            r.height() * scale,
+        )
+        image_bounds = QtCore.QRectF(
+            offset.x(), offset.y(), pm.width() * scale, pm.height() * scale,
+        )
+        painter.save()
+        painter.setClipRect(image_bounds)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.setPen(QtGui.QPen(QtGui.QColor(BRAND_GREEN), 2.0))
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+        painter.drawRect(frame)
+
+        # Keep handles above the frame while preserving their image-relative
+        # size; the green outline itself stays a constant screen-space width.
+        corner_sz, edge_sz = 11.0 * scale, 9.0 * scale
+        painter.setPen(QtGui.QPen(QtGui.QColor("#1a1a1a"), 2.0 * scale))
+        painter.setBrush(QtGui.QBrush(QtGui.QColor("#ffffff")))
+        for name, fn in self._HANDLES.items():
+            hx, hy = fn(r)
+            screen_x = offset.x() + hx * scale
+            screen_y = offset.y() + hy * scale
+            size = corner_sz if len(name) == 2 else edge_sz
+            painter.drawRect(QtCore.QRectF(
+                screen_x - size / 2.0, screen_y - size / 2.0, size, size,
+            ))
+        painter.restore()
 
         dim_text = f"{r.width()} × {r.height()}"
         cw, ch = _dimension_chip_size(dim_text)
@@ -479,8 +494,7 @@ _MAX_DIM = 20000
 _ROT_SNAP = 15.0   # Shift-snap increment, degrees
 _ROT_ZERO_SNAP = 4.0  # snap back to 0 within this many degrees (PS-style)
 
-# Shared styling for the floating Apply/Cancel buttons used by the rotate and
-# resize tools (mirrors CropTool's action buttons).
+# Shared styling for the Apply/Cancel buttons used by transform tools.
 # Cancel is a visible secondary action; the filled Apply button remains primary.
 _BTN_STYLE_CANCEL = """
     QPushButton {
@@ -868,7 +882,7 @@ class ResizeTool(BaseTool):
         self._target = QtCore.QSizeF(0, 0)   # current preview size (image px)
         self._anchor_img = QtCore.QPointF()  # anchored opposite edge/corner (image px)
         self._pan_start = QtCore.QPoint()    # global pos at pan start
-        # Floating Apply/Cancel buttons (shared with RotateTool).
+        # Apply/Cancel buttons are shared with CropTool and RotateTool.
         self._action_cancel: Optional[QtWidgets.QPushButton] = None
         self._action_apply: Optional[QtWidgets.QPushButton] = None
 
