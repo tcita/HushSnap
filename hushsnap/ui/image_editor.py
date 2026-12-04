@@ -225,6 +225,7 @@ class ImageEditorWindow(QtWidgets.QWidget):
                 btn = QtWidgets.QToolButton()
                 btn.setIcon(_load_editor_icon(icon_name))
                 btn.setIconSize(QtCore.QSize(20, 20))
+                btn.setFixedSize(32, 32)
                 btn.setToolTip(self._tr(label_key))
                 btn.setCheckable(True)
                 btn.setStyleSheet(EDITOR_TOOL_BUTTON_STYLE)
@@ -264,7 +265,7 @@ class ImageEditorWindow(QtWidgets.QWidget):
         self._undo_btn.setIconSize(QtCore.QSize(20, 20))
         self._undo_btn.setToolTip(self._tr("editor_undo") + " (Ctrl+Z)")
         self._undo_btn.setShortcut("Ctrl+Z")
-        self._undo_btn.setFixedSize(32, 28)
+        self._undo_btn.setFixedSize(32, 32)
         self._undo_btn.setStyleSheet(EDITOR_PUSH_BUTTON_STYLE)
         self._undo_btn.clicked.connect(self._undo)
         self._undo_btn.setEnabled(False)
@@ -279,7 +280,7 @@ class ImageEditorWindow(QtWidgets.QWidget):
             QtGui.QKeySequence("Ctrl+Shift+Z"), self, self._redo
         )
         self._redo_shift_sc.setEnabled(False)
-        self._redo_btn.setFixedSize(32, 28)
+        self._redo_btn.setFixedSize(32, 32)
         self._redo_btn.setStyleSheet(EDITOR_PUSH_BUTTON_STYLE)
         self._redo_btn.clicked.connect(self._redo)
         self._redo_btn.setEnabled(False)
@@ -1092,11 +1093,6 @@ class ImageEditorWindow(QtWidgets.QWidget):
         # debounce the (expensive) canvas relayout so it only runs once the
         # user pauses.
         self._resize_debounce.start()
-        # Keep the active transform tool's floating buttons pinned to the
-        # viewport bottom on window resize.
-        from .editor.tools.transform import _position_action_buttons
-        if self._transform_active and self._active_tool is not None:
-            _position_action_buttons(self._active_tool)
 
     def _on_resize_settled(self) -> None:
         """Called 50 ms after the last resize event — relayout the canvas."""

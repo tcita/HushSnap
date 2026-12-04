@@ -426,7 +426,6 @@ class CropTool(BaseTool):
             ))
 
         painter.end()
-        _position_action_buttons(self)
 
     def on_paint(self, canvas, painter: QtGui.QPainter) -> None:
         """Draw the crop dimension label in screen space.
@@ -482,19 +481,26 @@ _ROT_ZERO_SNAP = 4.0  # snap back to 0 within this many degrees (PS-style)
 
 # Shared styling for the floating Apply/Cancel buttons used by the rotate and
 # resize tools (mirrors CropTool's action buttons).
-# Cancel is a subdued underlined text link — the escape hatch, deliberately
-# de-emphasised so it doesn't compete with Apply for the user's attention.
+# Cancel is a visible secondary action; the filled Apply button remains primary.
 _BTN_STYLE_CANCEL = """
     QPushButton {
-        background: transparent;
-        border: none;
-        color: #999;
+        background: #303030;
+        border: 1px solid #555;
+        border-radius: 11px;
+        color: #ddd;
         font-size: 12px;
-        text-decoration: underline;
         padding: 4px 14px;
     }
-    QPushButton:hover { color: #ccc; }
-    QPushButton:pressed { color: #777; }
+    QPushButton:hover {
+        background: #3a3a3a;
+        border-color: #777;
+        color: #fff;
+    }
+    QPushButton:pressed {
+        background: #282828;
+        border-color: #666;
+        color: #ccc;
+    }
 """
 # Revert uses red outline + red text so the risk ("this discards in-session
 # edits") is signalled before the click, not just after — no memory required.
@@ -537,17 +543,20 @@ _BTN_STYLE_APPLY = f"""
 
 
 def _create_action_buttons(tool, apply_slot, cancel_slot, reset_slot=None) -> None:
-    """Create the floating Apply/Cancel buttons parented on the scroll viewport.
+    """Add Apply/Cancel to the active transform's options row.
 
-    Shared by CropTool, RotateTool and ResizeTool. The buttons stay pinned to
-    the bottom of the visible area (see _position_action_buttons).
+    Shared by CropTool, RotateTool and ResizeTool. The options layout keeps
+    instructions on the left and the actions at the right edge.
 
     .. deprecated:: reset_slot
         The Revert button has been removed from the UI (the feature is no
         longer user-accessible).  The parameter is kept to avoid breaking
         callers; the underlying reset methods are likewise deprecated.
     """
-    parent = tool._editor._scroll_area.viewport()
+    editor = tool._editor
+    page = editor._options_stack.widget(editor.PAGE_INDEX[tool.tool_id()])
+    layout = page.layout()
+    parent = page
     t = tool._editor._tr
 
     tool._action_cancel = QtWidgets.QPushButton(t("editor_crop_cancel"), parent)
@@ -559,6 +568,11 @@ def _create_action_buttons(tool, apply_slot, cancel_slot, reset_slot=None) -> No
     tool._action_apply.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
     tool._action_apply.setStyleSheet(_BTN_STYLE_APPLY)
     tool._action_apply.clicked.connect(apply_slot)
+
+    if layout is not None:
+        layout.addWidget(tool._action_cancel)
+        layout.addSpacing(8)
+        layout.addWidget(tool._action_apply)
 
     # ── Revert button — DEPRECATED, not shown ────────────────────────
     # The Revert feature is no longer user-accessible.  The button
@@ -575,60 +589,22 @@ def _create_action_buttons(tool, apply_slot, cancel_slot, reset_slot=None) -> No
     tool._action_reset = None
     # ── end deprecated block ─────────────────────────────────────────
 
-    _position_action_buttons(tool)
 
 
 def _destroy_action_buttons(tool) -> None:
+    editor = tool._editor
+    page = editor._options_stack.widget(editor.PAGE_INDEX[tool.tool_id()])
+    layout = page.layout()
     for b in (getattr(tool, "_action_cancel", None),
               getattr(tool, "_action_apply", None),
               getattr(tool, "_action_reset", None)):
         if b:
+            if layout is not None:
+                layout.removeWidget(b)
             b.deleteLater()
     tool._action_cancel = None
     tool._action_apply = None
     tool._action_reset = None
-
-
-def _position_action_buttons(tool) -> None:
-    """Pin the action buttons to the bottom of the visible viewport.
-
-    Cancel | Apply are right-aligned (16 px margin), following the platform
-    dialog convention where confirm / dismiss live in the bottom-right corner.
-    """
-    if not getattr(tool, "_action_apply", None) or not getattr(tool, "_action_cancel", None):
-        return
-    vp = tool._editor._scroll_area.viewport()
-    vw, vh = vp.width(), vp.height()
-    # Force every present button to the same height so they share a baseline.
-    btns = [b for b in (tool._action_reset, tool._action_cancel, tool._action_apply) if b]
-    for b in btns:
-        b.adjustSize()
-    shared_h = max(b.sizeHint().height() for b in btns)
-    for b in btns:
-        b.setFixedHeight(shared_h)
-    bottom_y = vh - shared_h - 16
-
-    # Right-aligned exit pair: Cancel | Apply, tight gap.
-    margin = 16
-    pair_gap = 8
-    cancel_w = tool._action_cancel.sizeHint().width()
-    apply_w = tool._action_apply.sizeHint().width()
-    pair_w = cancel_w + apply_w + pair_gap
-    pair_left = vw - pair_w - margin
-    tool._action_cancel.move(pair_left, bottom_y)
-    tool._action_apply.move(pair_left + cancel_w + pair_gap, bottom_y)
-    tool._action_cancel.show()
-    tool._action_apply.show()
-    tool._action_cancel.raise_()
-    tool._action_apply.raise_()
-
-    # ── Revert positioning — DEPRECATED, currently a no-op ──────────
-    # _action_reset is always None; the block is kept so restoring the
-    # button only requires uncommenting _create_action_buttons above.
-    if tool._action_reset is not None:
-        tool._action_reset.move(margin, bottom_y)
-        tool._action_reset.show()
-        tool._action_reset.raise_()
 
 
 def _image_screen_rect(editor, canvas) -> QtCore.QRectF:
@@ -860,8 +836,6 @@ class RotateTool(BaseTool):
 
         painter.restore()
 
-        # Keep the floating Apply/Cancel buttons pinned to the viewport.
-        _position_action_buttons(self)
 
 
 class ResizeTool(BaseTool):
@@ -1118,6 +1092,3 @@ class ResizeTool(BaseTool):
         _draw_dimension_chip(painter, QtCore.QRectF(bx, by, cw, ch), label)
 
         painter.restore()
-
-        # Keep the floating Apply/Cancel buttons pinned to the viewport.
-        _position_action_buttons(self)

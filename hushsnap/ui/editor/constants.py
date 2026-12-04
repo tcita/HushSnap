@@ -27,62 +27,54 @@ QWidget#toolbarRow {
 EDITOR_TOOL_BUTTON_STYLE = f"""
 QToolButton {{
     background-color: transparent;
-    border: 1px solid rgba(255, 255, 255, 25);
-    border-radius: 6px;
-    padding: 5px 4px;
+    border: none;
+    border-radius: 16px;
+    padding: 0;
     color: #ccc;
     font-size: 12px;
-    min-width: 20px;
-    min-height: 28px;
 }}
 QToolButton:hover {{
-    background-color: rgba(95, 201, 138, 50);
-    border-color: rgba(95, 201, 138, 120);
+    background-color: #383838;
     color: #fff;
 }}
 QToolButton:checked {{
     background-color: rgba(95, 201, 138, 70);
-    border-color: {BRAND_GREEN};
     color: #fff;
 }}
 QToolButton:pressed {{
     background-color: rgba(95, 201, 138, 100);
-    border-color: {BRAND_GREEN};
     color: #fff;
 }}
 """
 
 EDITOR_PUSH_BUTTON_STYLE = """
 QPushButton {
-    background-color: #3a3a3a;
-    border: 1px solid rgba(255, 255, 255, 25);
-    border-radius: 5px;
-    padding: 5px 14px;
+    background-color: transparent;
+    border: none;
+    border-radius: 16px;
+    padding: 0;
     color: #ccc;
     font-size: 12px;
 }
 QPushButton:hover {
-    background-color: rgba(95, 201, 138, 50);
-    border-color: rgba(95, 201, 138, 120);
+    background-color: #383838;
     color: #fff;
 }
 QPushButton:pressed {
-    background-color: #2c2c2c;
-    border-color: rgba(95, 201, 138, 160);
+    background-color: #222;
     color: #fff;
 }
 QPushButton:disabled {
-    background-color: #262626;
+    background-color: transparent;
     color: #555;
-    border-color: rgba(255, 255, 255, 8);
 }
 """
 
 EDITOR_OPTION_TOGGLE_STYLE = f"""
 QToolButton {{
     background-color: transparent;
-    border: 1px solid rgba(255, 255, 255, 25);
-    border-radius: 5px;
+    border: none;
+    border-radius: 6px;
     padding: 3px 8px;
     color: #ccc;
     font-size: 11px;
@@ -90,18 +82,15 @@ QToolButton {{
     min-height: 22px;
 }}
 QToolButton:hover {{
-    background-color: rgba(95, 201, 138, 50);
-    border-color: rgba(95, 201, 138, 120);
+    background-color: #383838;
     color: #fff;
 }}
 QToolButton:checked {{
     background-color: rgba(95, 201, 138, 70);
-    border-color: {BRAND_GREEN};
     color: #fff;
 }}
 QToolButton:pressed {{
     background-color: rgba(95, 201, 138, 100);
-    border-color: {BRAND_GREEN};
     color: #fff;
 }}
 """
@@ -146,7 +135,7 @@ QSlider::sub-page:horizontal {{
 }}
 QComboBox {{
     background-color: #353535;
-    border: 1px solid rgba(255, 255, 255, 30);
+    border: 1px solid #4a4a4a;
     border-radius: 5px;
     padding: 5px 28px 5px 10px;
     color: #ccc;
@@ -154,10 +143,10 @@ QComboBox {{
         min-width: 80px;
 }}
 QComboBox:hover {{
-    border-color: rgba(95, 201, 138, 140);
+    border-color: #5a5a5a;
     background-color: #3a3a3a;
 }}
-QComboBox:focus {{
+QComboBox:focus, QComboBox:on {{
     border-color: {BRAND_GREEN};
 }}
 QComboBox::drop-down {{
@@ -175,7 +164,7 @@ QComboBox::down-arrow {{
 }}
 QComboBox QAbstractItemView {{
     background-color: #2d2d2d;
-    border: 1px solid rgba(255, 255, 255, 20);
+    border: 1px solid #4a4a4a;
     border-radius: 5px;
     outline: 0px;
     padding: 4px 0;
@@ -194,14 +183,14 @@ QComboBox QAbstractItemView::item:hover {{
 }}
 QSpinBox {{
     background-color: #353535;
-    border: 1px solid rgba(255, 255, 255, 30);
+    border: 1px solid #4a4a4a;
     border-radius: 5px;
     padding: 5px 10px;
     color: #ccc;
     font-size: 12px;
 }}
 QSpinBox:hover {{
-    border-color: rgba(95, 201, 138, 140);
+    border-color: #5a5a5a;
     background-color: #3a3a3a;
 }}
 QSpinBox:focus {{
