@@ -1030,22 +1030,29 @@ class ResizeTool(BaseTool):
 
         if sx == 0 or sy == 0:
             # Edge handle: single-axis scale. The zeroed axis keeps the
-            # original size; only the dragged axis follows the cursor.
+            # original size; only the dragged axis follows the cursor. The
+            # handle sign projects vx/vy into the drag direction, so a value
+            # below zero means the cursor crossed the anchor — clamp instead
+            # of abs(), which would flip the size and grow it again.
             if sx == 0:
                 new_w = orig_w
-                new_h = abs(vy)
+                new_h = max(0.0, sy * vy)
             else:
-                new_w = abs(vx)
+                new_w = max(0.0, sx * vx)
                 new_h = orig_h
         else:
             # Corner handle: project the cursor onto the anchor->corner
             # diagonal so the grabbed corner tracks the mouse while preserving
-            # aspect ratio (same math the pinned-image window uses).
+            # aspect ratio (same math the pinned-image window uses). A negative
+            # projection means the cursor crossed the anchor — clamp to 0 so
+            # the size bottoms out instead of mirroring back up.
             aspect = orig_w / orig_h if orig_h else 1.0
             dx, dy = sx * aspect, sy * 1.0
             dot = vx * dx + vy * dy
             mag_sq = dx * dx + dy * dy
-            scale = dot / mag_sq if mag_sq else 0.0
+            scale = max(0.0, dot / mag_sq) if mag_sq else 0.0
+            # abs() only strips dx/dy's handle sign here; the clamp above
+            # already prevents the past-anchor flip.
             new_w = abs(scale * dx)
             new_h = abs(scale * dy)
 
