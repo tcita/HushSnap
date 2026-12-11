@@ -1,6 +1,6 @@
 PyQt6>=6.5,<7
 pyinstaller>=6.0
-rapidocr>=3.10.0,<4.0
+rapidocr==3.10.0  # pinned: OCR output is product-critical; bump only after re-verifying output parity
 opencv-python-headless==5.0.0.93  # rapidocr 3.10 depends on headless; it conflicts with opencv-python (both provide cv2). packaged builds swap in the minimal pyd anyway (see HushSnap.spec)
 numpy>=2.0,<3.0  # ABI: minimal cv2.pyd is compiled against numpy 2.5.1 headers; numpy 1.x crashes it on import
 onnxruntime==1.21.1
