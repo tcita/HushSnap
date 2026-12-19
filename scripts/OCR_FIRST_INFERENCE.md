@@ -250,6 +250,29 @@ is the wrong lever (you cannot predict which bucket the user's first capture
 will need).
 
 
+### macOS measurements (2026-12-20, macOS 27.3 arm64)
+
+The Windows measurements above do **not** transfer one-to-one to macOS:
+
+- `malloc_zone_pressure_relief(NULL, 0)` (the closest macOS allocator-relief
+  API) returned 0 bytes and process physical footprint / RSS / USS were
+  unchanged both immediately after OCR and after a 3 s idle delay. macOS has
+  no public equivalent of `SetProcessWorkingSetSize(-1, -1)` for force-evicting
+  active working-set pages; the OS compresses/reclaims under memory pressure.
+  The macOS trim path was therefore removed (`OcrController._trim_timer` is
+  only started on Windows; `memory_utils` keeps psutil diagnostics only).
+- Warm start still holds qualitatively: on a 1280×832, 18-line test image,
+  first OCR took ~0.850 s vs warm ~0.785 s; post-trim OCR ~0.793 s (+8 ms,
+  noise), because no pages were evicted. The no-op trim call itself took
+  <0.1 ms. (RapidOCR 3.10 lazily loads its ONNX sessions on first inference,
+  so the engine-load hook itself only takes ~5 ms on macOS.)
+- Idle battery impact is negligible: packaged app idle 10 s used 0.000 s CPU
+  time (`top` POWER 0.0); after OCR the ONNX thread pool is idle at ~0.02 % of
+  one core.
+- After a full-screen OCR the process footprint stayed at ~383 MB after the
+  first run and ~536 MB after warm runs (vmmap; ONNX buffers retained, not
+  shrinking on trim, stable across repeats).
+
 ## Key files
 
 - `hushsnap/ocr/ppocr.py` - `get_ppocr_engine` (1291), `release_engine` (1338, dead

@@ -4,12 +4,15 @@ build/
 dist/
 *.spec
 
+# Local dev venv (created with `python3 -m venv .venv`)
+.venv/
 # Clean build venv created by installer/build_msix.ps1 (isolated from dev
 # site-packages so pollution never ships). Recreated fresh each build.
 .venv-build/
 # Temp venvs created by ad-hoc scripts/tests
 tmport*/
 !HushSnap.spec
+!HushSnap_mac.spec
 __pycache__/
 
 # Test-only native crash trigger (built locally by native/build_crashlib.bat;
