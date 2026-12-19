@@ -57,6 +57,7 @@ def test_initialization_thread_safety():
         assert isinstance(r, float)
         assert r > 0
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 memory API fallback path")
 def test_unavailable_memory_api_fallback(monkeypatch):
     """Win32 init can fail on Windows too (psapi / ctypes failure).
 

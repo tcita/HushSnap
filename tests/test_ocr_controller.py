@@ -4,6 +4,7 @@ import pytest
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 from hushsnap import ocr_controller
+from hushsnap import platform as platform_api
 
 from hushsnap.ocr import OcrRecognition, OcrResponse
 
@@ -170,19 +171,23 @@ def test_memory_trim_timer_behavior(monkeypatch, qapp, tmp_path, sample_pixmap):
     controller.start_request(sample_pixmap)
     assert not controller._trim_timer.isActive()
 
-    # 2. Finish OCR -> timer should start
+    # 2. Finish OCR -> timer starts on Windows; macOS has no trim path
     controller.on_ocr_finished(
         OcrResponse(text="test", error="", pixmap=sample_pixmap, recognition=OcrRecognition())
     )
-    assert controller._trim_timer.isActive()
-    assert controller._trim_timer.interval() == 0
-
-    # 3. Verify trim_engine is called on timeout
     trimmed_engine = []
     monkeypatch.setattr("hushsnap.ocr.engine.trim_engine", lambda engine: trimmed_engine.append(engine))
 
-    controller._trim_current_engine()
-    assert trimmed_engine == ["ppocr"]
+    if platform_api.IS_WINDOWS:
+        assert controller._trim_timer.isActive()
+        assert controller._trim_timer.interval() == 0
+        # 3. Verify trim_engine is called on timeout
+        controller._trim_current_engine()
+        assert trimmed_engine == ["ppocr"]
+    else:
+        assert not controller._trim_timer.isActive()
+        controller._trim_current_engine()
+        assert trimmed_engine == []
 
 
 
@@ -268,8 +273,11 @@ def test_post_load_trim_starts_timer_when_idle(monkeypatch, qapp, tmp_path):
 
     controller._schedule_post_load_trim()
 
-    assert controller._trim_timer.isActive()
-    assert controller._trim_timer.interval() == 0
+    if platform_api.IS_WINDOWS:
+        assert controller._trim_timer.isActive()
+        assert controller._trim_timer.interval() == 0
+    else:
+        assert not controller._trim_timer.isActive()
 
 
 def test_ocr_request_cancels_pending_trim(monkeypatch, qapp, tmp_path, sample_pixmap):
@@ -314,8 +322,11 @@ def test_load_finished_signal_triggers_trim(monkeypatch, qapp, tmp_path):
     # Emit the signal directly — simulates load thread finishing
     controller.bridge.load_finished.emit()
 
-    assert controller._trim_timer.isActive()
-    assert controller._trim_timer.interval() == 0
+    if platform_api.IS_WINDOWS:
+        assert controller._trim_timer.isActive()
+        assert controller._trim_timer.interval() == 0
+    else:
+        assert not controller._trim_timer.isActive()
 
 
 def test_trim_current_engine_skips_when_ocr_active(monkeypatch, qapp, tmp_path):

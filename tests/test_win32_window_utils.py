@@ -1,7 +1,13 @@
+import sys
 import pytest
 import ctypes
 from unittest.mock import patch, MagicMock
 from hushsnap.system.win32_window_utils import get_hwnd_value, get_window_snapshot
+
+pytestmark = pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="Windows-only Win32 window snapshots",
+)
 
 def test_get_hwnd_value_int():
     """Verify that integer values are correctly returned as HWND values."""

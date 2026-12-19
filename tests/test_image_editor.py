@@ -557,14 +557,16 @@ class TestCropToolSaveBehavior:
 
 
 class TestCropHandleVisibility:
-    """Crop border and handles are painted visibly on the overlay pixmap.
+    """Crop border and handles are painted visibly on the canvas.
 
     Regression guard: thin border/handle values shrank to sub-pixel when the
     image-space overlay was scaled down to a 960px viewport on a 4K shot,
-    making the crop affordance nearly invisible. These tests paint the real
-    overlay via _redraw_overlay and sample its pixels — asserting the green
-    border and the white-filled handles are actually drawn, not that the
-    source happens to contain a literal width.
+    making the crop affordance nearly invisible. The dim bands/grid live in
+    the image-space overlay; the green frame and white handles are painted in
+    screen space by CropTool.on_paint. These tests composite both layers onto
+    an image-sized pixmap at 1:1 and sample pixels — asserting the green
+    border and white-filled handles are actually drawn, not that the source
+    happens to contain a literal width.
     """
 
     def _rendered_overlay(self, editor):
@@ -573,7 +575,17 @@ class TestCropHandleVisibility:
         # present in the overlay.
         tool._crop_rect = QtCore.QRect(20, 15, 40, 30)
         tool._redraw_overlay()
-        return tool, editor._overlay_pixmap.toImage()
+        # Render at 1:1 with origin (0, 0) so image coords == sample coords.
+        editor._effective_scale = lambda: 1.0
+        editor._canvas._image_offset = lambda: QtCore.QPointF(0, 0)
+        size = editor._overlay_pixmap.size()
+        pm = QtGui.QPixmap(size)
+        pm.fill(QtCore.Qt.GlobalColor.transparent)
+        painter = QtGui.QPainter(pm)
+        painter.drawPixmap(0, 0, editor._overlay_pixmap)
+        tool.on_paint(editor._canvas, painter)
+        painter.end()
+        return tool, pm.toImage()
 
     def test_border_is_drawn_in_brand_green(self, editor):
         """The crop rect outline is painted (thick enough to be a solid

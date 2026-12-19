@@ -3,6 +3,8 @@
 import pytest
 from PyQt6 import QtCore, QtGui, QtWidgets
 
+from hushsnap import platform as platform_api
+
 
 @pytest.fixture
 def qapp():
@@ -104,44 +106,67 @@ def test_default_font_en_has_no_lang_pref_uses_general(qapp, monkeypatch):
 
 # ── _CuratedFontComboBox ──────────────────────────────────────────────
 
-def test_curated_font_combo_always_has_segoe_and_consolas(qapp):
-    """Segoe UI and Consolas are always present (not probed)."""
+def test_curated_font_combo_always_has_platform_defaults(qapp):
+    """The platform's always-present UI/mono fonts are listed (not probed)."""
     from hushsnap.ui.editor.widgets.controls import _CuratedFontComboBox
 
     combo = _CuratedFontComboBox()
     items = [combo.itemText(i) for i in range(combo.count())]
-    assert "Segoe UI" in items
-    assert "Consolas" in items
+    if platform_api.IS_MACOS:
+        always = ["Helvetica Neue", "Menlo"]
+    else:
+        always = ["Segoe UI", "Consolas"]
+    for family in always:
+        assert family in items
 
 
 def test_curated_font_combo_shows_installed_probed(qapp, monkeypatch):
     """Probed families that are installed appear in the list."""
     from hushsnap.ui.editor.widgets.controls import _CuratedFontComboBox
 
-    monkeypatch.setattr(
-        QtGui.QFontDatabase, "families",
-        lambda: ["Arial", "Microsoft YaHei", "Segoe UI", "Consolas"],
-    )
-    combo = _CuratedFontComboBox()
-    items = [combo.itemText(i) for i in range(combo.count())]
-    assert "Arial" in items
-    assert "Microsoft YaHei" in items
-    # Times New Roman not installed → absent
-    assert "Times New Roman" not in items
+    if platform_api.IS_MACOS:
+        monkeypatch.setattr(
+            QtGui.QFontDatabase, "families",
+            lambda: ["Arial", "PingFang SC", "Helvetica Neue", "Menlo"],
+        )
+        combo = _CuratedFontComboBox()
+        items = [combo.itemText(i) for i in range(combo.count())]
+        assert "Arial" in items
+        assert "PingFang SC" in items
+        assert "Times New Roman" not in items
+    else:
+        monkeypatch.setattr(
+            QtGui.QFontDatabase, "families",
+            lambda: ["Arial", "Microsoft YaHei", "Segoe UI", "Consolas"],
+        )
+        combo = _CuratedFontComboBox()
+        items = [combo.itemText(i) for i in range(combo.count())]
+        assert "Arial" in items
+        assert "Microsoft YaHei" in items
+        # Times New Roman not installed → absent
+        assert "Times New Roman" not in items
 
 
 def test_curated_font_combo_omits_not_installed_probed(qapp, monkeypatch):
     """Probed families that aren't on the system are silently omitted."""
     from hushsnap.ui.editor.widgets.controls import _CuratedFontComboBox
 
-    monkeypatch.setattr(
-        QtGui.QFontDatabase, "families",
-        lambda: ["Segoe UI", "Consolas"],
-    )
+    if platform_api.IS_MACOS:
+        monkeypatch.setattr(
+            QtGui.QFontDatabase, "families",
+            lambda: ["Helvetica Neue", "Menlo"],
+        )
+        expected = ["Helvetica Neue", "Menlo"]
+    else:
+        monkeypatch.setattr(
+            QtGui.QFontDatabase, "families",
+            lambda: ["Segoe UI", "Consolas"],
+        )
+        expected = ["Segoe UI", "Consolas"]
     combo = _CuratedFontComboBox()
     items = [combo.itemText(i) for i in range(combo.count())]
     # Only the "always" families appear
-    assert items == ["Segoe UI", "Consolas"]
+    assert items == expected
 
 
 def test_curated_font_combo_items_have_font_role(qapp):

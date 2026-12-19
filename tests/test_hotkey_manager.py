@@ -3,12 +3,18 @@ Unit tests for HotkeyManager.
 Covers registration, unregistration, resource release, and conflict handling.
 """
 
+import sys
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch, call
 from PyQt6 import QtWidgets
 
 from hushsnap.system.hotkey_manager import HotkeyManager
+
+pytestmark = pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="Mocks the Win32 RegisterHotKey / GlobalAddAtom backend",
+)
 
 
 @pytest.fixture

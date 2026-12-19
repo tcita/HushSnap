@@ -4,6 +4,7 @@ Covers hotkey parsing, path resolution, and UI text translations.
 """
 
 import logging
+import sys
 import tomllib
 import pytest
 from pathlib import Path
@@ -55,7 +56,7 @@ def test_parse_hotkey_valid():
 def test_parse_hotkey_invalid():
     """Test that invalid hotkey strings raise appropriate errors."""
     with pytest.raises(ValueError, match="Unknown modifier"):
-        parse_hotkey("Cmd+A")
+        parse_hotkey("Hyper+A")
     
     with pytest.raises(ValueError, match="Unsupported key"):
         parse_hotkey("Ctrl+UnknownKey")
@@ -63,6 +64,7 @@ def test_parse_hotkey_invalid():
     with pytest.raises(ValueError, match="Hotkey must include at least one key"):
         parse_hotkey("")
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows LOCALAPPDATA path layout")
 def test_get_user_data_dir():
     """Test the resolution of the user data directory."""
     with patch("os.getenv") as mock_getenv:

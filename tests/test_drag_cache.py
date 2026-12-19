@@ -53,8 +53,10 @@ class TestCreateTemp:
 
 class TestRotation:
     def test_keeps_at_most_max_files(self, pil_img, cache_root):
+        import time
         for _ in range(6):
             create_temp(pil_img)
+            time.sleep(0.005)  # filenames are millisecond-resolution
 
         cache_dir = cache_root / "drag_cache"
         files = sorted(cache_dir.glob("HushSnap_*.png"))
@@ -81,7 +83,9 @@ class TestRotation:
         assert path4.name in remaining
 
     def test_under_limit_keeps_all(self, pil_img, cache_root):
+        import time
         p1 = create_temp(pil_img)
+        time.sleep(0.005)
         p2 = create_temp(pil_img)
 
         cache_dir = cache_root / "drag_cache"
