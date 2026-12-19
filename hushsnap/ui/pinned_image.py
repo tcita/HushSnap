@@ -8,6 +8,7 @@ import io
 from pathlib import Path
 
 from .toast import show_toast
+from .. import platform as platform_api
 from ..dpi import current_dpr, cursor_screen, logical_to_physical_size, physical_to_logical_size
 
 # Win32 constants for nativeEvent topmost guard
@@ -49,6 +50,12 @@ class PinnedImageWindow(QtWidgets.QWidget):
         )
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        if platform_api.IS_MACOS:
+            # Stay pinned when the app is not the active app (Qt.Tool panels
+            # otherwise hide automatically on deactivation).
+            self.setAttribute(
+                QtCore.Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True
+            )
         self.setMouseTracking(True)
         
         # UI configuration
@@ -212,6 +219,12 @@ class PinnedImageWindow(QtWidgets.QWidget):
         stay-on-top behaviour.  This call re-applies the topmost flag at
         the OS level, bypassing Qt's window-flag machinery.
         """
+        if platform_api.IS_MACOS:
+            platform_api.set_window_topmost(self, True)
+            # Custom shadow is painted in the transparent margin; disable the
+            # native NSWindow shadow to avoid a double-shadow backing plate.
+            platform_api.set_window_shadow(self, False)
+            return
         if sys.platform != "win32":
             self.raise_()
             return

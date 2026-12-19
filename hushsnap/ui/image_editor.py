@@ -263,7 +263,8 @@ class ImageEditorWindow(QtWidgets.QWidget):
         self._undo_btn = QtWidgets.QPushButton()
         self._undo_btn.setIcon(_load_editor_icon("undo"))
         self._undo_btn.setIconSize(QtCore.QSize(20, 20))
-        self._undo_btn.setToolTip(self._tr("editor_undo") + " (Ctrl+Z)")
+        mod = "Cmd" if sys.platform == "darwin" else "Ctrl"
+        self._undo_btn.setToolTip(self._tr("editor_undo") + f" ({mod}+Z)")
         self._undo_btn.setShortcut("Ctrl+Z")
         self._undo_btn.setFixedSize(32, 32)
         self._undo_btn.setStyleSheet(EDITOR_PUSH_BUTTON_STYLE)
@@ -274,7 +275,7 @@ class ImageEditorWindow(QtWidgets.QWidget):
         self._redo_btn = QtWidgets.QPushButton()
         self._redo_btn.setIcon(_load_editor_icon("redo"))
         self._redo_btn.setIconSize(QtCore.QSize(20, 20))
-        self._redo_btn.setToolTip(self._tr("editor_redo") + " (Ctrl+Y, Ctrl+Shift+Z)")
+        self._redo_btn.setToolTip(self._tr("editor_redo") + f" ({mod}+Y, {mod}+Shift+Z)")
         self._redo_btn.setShortcut("Ctrl+Y")
         self._redo_shift_sc = QtGui.QShortcut(
             QtGui.QKeySequence("Ctrl+Shift+Z"), self, self._redo
@@ -468,8 +469,9 @@ class ImageEditorWindow(QtWidgets.QWidget):
                 idx = combo.findText(default_family) if default_family else -1
                 if idx < 0:
                     # Default resolved to something outside the curated set
-                    # (rare); fall back to Segoe UI which is always present.
-                    idx = combo.findText("Segoe UI")
+                    # (rare); fall back to our always-present platform font.
+                    fallback = "Helvetica Neue" if sys.platform == "darwin" else "Segoe UI"
+                    idx = combo.findText(fallback)
                 if idx >= 0:
                     combo.setCurrentIndex(idx)
                 combo.setObjectName(f"fontCombo_{tool_id}")
@@ -675,23 +677,24 @@ class ImageEditorWindow(QtWidgets.QWidget):
         copy_btn.setIcon(_load_editor_icon("copy"))
         copy_btn.setIconSize(QtCore.QSize(14, 14))
         copy_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
-        copy_btn.setStyleSheet(f"""
-            QPushButton {{
+        copy_btn.setFixedHeight(27)
+        copy_btn.setStyleSheet("""
+            QPushButton {
                 background: #2d2d2d;
                 border: 1px solid #3d3d3d;
                 border-radius: 13px;
-                padding: 4px 12px 4px 8px;
+                padding: 0px 12px 0px 8px;
                 color: #bbb;
                 font-size: 12px;
-            }}
-            QPushButton:hover {{
+            }
+            QPushButton:hover {
                 background: #383838;
                 border-color: #4d4d4d;
                 color: #e0e0e0;
-            }}
-            QPushButton:pressed {{
+            }
+            QPushButton:pressed {
                 background: #333;
-            }}
+            }
         """)
         copy_btn.clicked.connect(self._copy_to_clipboard)
         layout.addWidget(copy_btn)
@@ -702,23 +705,24 @@ class ImageEditorWindow(QtWidgets.QWidget):
         save_btn.setIconSize(QtCore.QSize(14, 14))
         save_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
         save_btn.setShortcut("Ctrl+S")
-        save_btn.setStyleSheet(f"""
-            QPushButton {{
+        save_btn.setFixedHeight(27)
+        save_btn.setStyleSheet("""
+            QPushButton {
                 background: #2d2d2d;
                 border: 1px solid #3d3d3d;
                 border-radius: 13px;
-                padding: 5px 14px 5px 8px;
+                padding: 0px 14px 0px 8px;
                 color: #d0d0d0;
                 font-size: 12px;
-            }}
-            QPushButton:hover {{
+            }
+            QPushButton:hover {
                 background: #383838;
                 border-color: #4d4d4d;
                 color: #e8e8e8;
-            }}
-            QPushButton:pressed {{
+            }
+            QPushButton:pressed {
                 background: #333;
-            }}
+            }
         """)
         save_btn.clicked.connect(self._save_as)
         layout.addWidget(save_btn)

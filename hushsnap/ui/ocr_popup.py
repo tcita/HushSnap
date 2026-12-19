@@ -9,7 +9,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from ..config import get_ocr_font_size, update_ocr_font_size, get_resource_dir
 from ..constants import APP_ICON_FILENAME
 from ..dpi import cursor_screen
-from ..system.win32_window_utils import HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, get_hwnd_value
+from .. import platform as platform_api
 from ..ocr.text import _iter_url_spans, find_url_at_position, normalize_url
 from .styles import BRAND_GREEN
 
@@ -156,6 +156,10 @@ class OcrPopup(QtWidgets.QWidget):
         super().__init__(parent)
         self.translate = translate
         self._drag_pos = None
+        self._resize_edge = None
+        self._resize_start_global = None
+        self._resize_start_geom = None
+        self._resize_grabbed_mouse = False
         self._last_pixmap = None
         self._pinned = False
         self._plain_text = ""
@@ -170,6 +174,12 @@ class OcrPopup(QtWidgets.QWidget):
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_Hover, True)
+        if platform_api.IS_MACOS:
+            # Qt.Tool panels default to hidesOnDeactivate=True on macOS; the
+            # popup manages its own visibility via pinned/ActivationChange.
+            self.setAttribute(
+                QtCore.Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True
+            )
         self.setMouseTracking(True)
 
         self._app_icon = QtGui.QIcon(str(get_resource_dir() / APP_ICON_FILENAME))
@@ -359,7 +369,7 @@ class OcrPopup(QtWidgets.QWidget):
             " border: none;"
             " border-radius: 0;"
             " padding: 0px;"
-            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
             " line-height: 1.6;"
             " selection-background-color: rgba(95, 201, 138, 80);"
             " selection-color: #ffffff;"
@@ -375,7 +385,7 @@ class OcrPopup(QtWidgets.QWidget):
             " border-radius: 15px;"
             " background: rgba(0, 0, 0, 60);"
             " font-size: 13px;"
-            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
             "}"
             "#ocrCopyBtn:hover { background: rgba(95, 201, 138, 40); }"
 
@@ -385,7 +395,7 @@ class OcrPopup(QtWidgets.QWidget):
             " border-radius: 12px;"
             " background: rgba(0, 0, 0, 60);"
             " font-size: 13px;"
-            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
             "}"
             "#ocrPinBtn:hover { background: rgba(95, 201, 138, 40); color: #5fc98a; }"
             "#ocrPinBtn[pin=\"true\"] { color: #5fc98a; background: rgba(95, 201, 138, 30); }"
@@ -406,7 +416,7 @@ class OcrPopup(QtWidgets.QWidget):
             " border-radius: 10px;"
             " background: rgba(0, 0, 0, 60);"
             " font-size: 14px;"
-            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
             "}"
             "#ocrFontBtn:hover {"
             " background: rgba(95, 201, 138, 40);"
@@ -822,20 +832,8 @@ class OcrPopup(QtWidgets.QWidget):
         self.pin_toggled.emit(checked)
 
     def _set_topmost(self, on):
-        """Toggle WS_EX_TOPMOST via SetWindowPos (avoids window recreation)."""
-        import ctypes
-        from ctypes import wintypes
-        try:
-            hwnd = get_hwnd_value(self.winId())
-            if hwnd:
-                ctypes.windll.user32.SetWindowPos(
-                    wintypes.HWND(hwnd),
-                    wintypes.HWND(HWND_TOPMOST if on else HWND_NOTOPMOST),
-                    0, 0, 0, 0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                )
-        except Exception:
-            pass
+        """Toggle topmost without recreating the window (Win32/macOS)."""
+        platform_api.set_window_topmost(self, on)
 
     # ── copy button ──────────────────────────────────────────────────
     def _on_copy_clicked(self):
@@ -990,10 +988,96 @@ class OcrPopup(QtWidgets.QWidget):
                 else:
                     target.setCursor(QtCore.Qt.CursorShape.ArrowCursor)
 
+    def _event_global_pos(self, event, obj) -> QtCore.QPoint:
+        """Return the mouse event's global screen position (Qt 6 API safe)."""
+        try:
+            if hasattr(event, "globalPosition"):
+                return event.globalPosition().toPoint()
+        except Exception:
+            pass
+        if hasattr(event, "position"):
+            pos = event.position()
+        else:
+            pos = event.pos() if hasattr(event, "pos") else QtCore.QPointF(0, 0)
+        point = pos.toPoint() if hasattr(pos, "toPoint") else pos
+        return obj.mapToGlobal(point)
+
+    def _try_system_resize(self, edge) -> bool:
+        """Use the platform's native edge resize where supported (Windows).
+
+        Qt/macOS does not implement startSystemResize() for these frameless
+        Tool panels (it returns False / does nothing), so macOS uses the manual
+        resize path below instead.
+        """
+        if platform_api.IS_MACOS:
+            return False
+        wh = self.windowHandle()
+        if wh is None:
+            return False
+        try:
+            return bool(wh.startSystemResize(edge))
+        except Exception:
+            return False
+
+    def _begin_resize(self, edge, global_pos: QtCore.QPoint) -> None:
+        self._resize_edge = edge
+        self._resize_start_global = QtCore.QPoint(global_pos)
+        self._resize_start_geom = self.geometry()
+        self._drag_pos = None
+        self._update_cursor(edge, self)
+        try:
+            self.grabMouse()
+            self._resize_grabbed_mouse = True
+        except Exception:
+            self._resize_grabbed_mouse = False
+
+    def _update_resize(self, global_pos: QtCore.QPoint) -> None:
+        if self._resize_edge is None or self._resize_start_geom is None:
+            return
+        dx = global_pos.x() - self._resize_start_global.x()
+        dy = global_pos.y() - self._resize_start_global.y()
+        start = self._resize_start_geom
+        left, top = start.left(), start.top()
+        right, bottom = start.right(), start.bottom()
+        min_w, min_h = WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT
+        edge = self._resize_edge
+        if edge & QtCore.Qt.Edge.LeftEdge:
+            left = min(left + dx, right - min_w + 1)
+        if edge & QtCore.Qt.Edge.RightEdge:
+            right = max(right + dx, left + min_w - 1)
+        if edge & QtCore.Qt.Edge.TopEdge:
+            top = min(top + dy, bottom - min_h + 1)
+        if edge & QtCore.Qt.Edge.BottomEdge:
+            bottom = max(bottom + dy, top + min_h - 1)
+        self.setGeometry(
+            QtCore.QRect(QtCore.QPoint(left, top), QtCore.QPoint(right, bottom))
+        )
+
+    def _finish_resize(self) -> None:
+        self._resize_edge = None
+        self._resize_start_global = None
+        self._resize_start_geom = None
+        if self._resize_grabbed_mouse:
+            self._resize_grabbed_mouse = False
+            try:
+                self.releaseMouse()
+            except Exception:
+                pass
+
     def eventFilter(self, obj, event):
         """Intercept HoverMove and MousePress on child widgets for edge resizing
         and Ctrl+Click link opening."""
-        if event.type() in (QtCore.QEvent.Type.HoverMove, QtCore.QEvent.Type.MouseButtonPress):
+        etype = event.type()
+        if self._resize_edge is not None and etype in (
+            QtCore.QEvent.Type.MouseMove,
+            QtCore.QEvent.Type.MouseButtonRelease,
+        ):
+            if etype == QtCore.QEvent.Type.MouseMove:
+                self._update_resize(self._event_global_pos(event, obj))
+            else:
+                self._finish_resize()
+            return True
+        if etype in (QtCore.QEvent.Type.HoverMove, QtCore.QEvent.Type.MouseButtonPress):
             # Map child coords to window coords
             if hasattr(event, "position"):
                 pos = event.position()
@@ -1005,7 +1089,7 @@ class OcrPopup(QtWidgets.QWidget):
             local_pos = self.mapFromGlobal(global_pos)
             edge = self._get_edge(local_pos)
 
-            if event.type() == QtCore.QEvent.Type.HoverMove:
+            if etype == QtCore.QEvent.Type.HoverMove:
                 # A URL under the pointer takes priority over edge-resize cursor
                 # feedback.  The first (top-left) line of OCR text sits inside
                 # the corner resize band (CORNER_HIT), so without this a link
@@ -1027,7 +1111,7 @@ class OcrPopup(QtWidgets.QWidget):
                 else:
                     self._update_cursor(edge, obj)
                     QtWidgets.QToolTip.hideText()
-            elif event.type() == QtCore.QEvent.Type.MouseButtonPress:
+            elif etype == QtCore.QEvent.Type.MouseButtonPress:
                 if event.button() == QtCore.Qt.MouseButton.LeftButton:
                     # Ctrl+Click on a URL opens it, taking priority over edge
                     # resize so a link in the corner band is reachable.
@@ -1038,9 +1122,9 @@ class OcrPopup(QtWidgets.QWidget):
                             QtGui.QDesktopServices.openUrl(QtCore.QUrl(normalize_url(url)))
                             return True
                     if edge:
-                        if self.windowHandle():
-                            self.windowHandle().startSystemResize(edge)
-                            return True  # Eat the event so child doesn't start selection
+                        if not self._try_system_resize(edge):
+                            self._begin_resize(edge, self._event_global_pos(event, obj))
+                        return True  # Eat the event so child doesn't start selection
         return super().eventFilter(obj, event)
 
     # ── link hover / open ─────────────────────────────────────────────
@@ -1075,24 +1159,38 @@ class OcrPopup(QtWidgets.QWidget):
     def mousePressEvent(self, event):
         if event.button() == QtCore.Qt.MouseButton.LeftButton:
             edge = self._get_edge(event.position().toPoint())
-            if edge and self.windowHandle():
-                self.windowHandle().startSystemResize(edge)
+            global_pos = self._event_global_pos(event, self)
+            if edge:
+                if not self._try_system_resize(edge):
+                    self._begin_resize(edge, global_pos)
             else:
-                # Use startSystemMove for smoother native-feeling drag
+                # Use startSystemMove for smoother native-feeling drag when
+                # supported; otherwise fall back to manual window dragging.
+                moved = False
                 if self.windowHandle():
-                    self.windowHandle().startSystemMove()
-                else:
-                    self._drag_pos = (
-                        event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-                    )
+                    try:
+                        moved = bool(self.windowHandle().startSystemMove())
+                    except Exception:
+                        moved = False
+                if not moved:
+                    self._drag_pos = global_pos - self.frameGeometry().topLeft()
             event.accept()
 
     def mouseMoveEvent(self, event):
+        if (
+            self._resize_edge is not None
+            and event.buttons() & QtCore.Qt.MouseButton.LeftButton
+        ):
+            self._update_resize(self._event_global_pos(event, self))
+            event.accept()
+            return
         if event.buttons() == QtCore.Qt.MouseButton.LeftButton and self._drag_pos:
             self.move(event.globalPosition().toPoint() - self._drag_pos)
             event.accept()
 
     def mouseReleaseEvent(self, event):
+        if self._resize_edge is not None:
+            self._finish_resize()
         self._drag_pos = None
         event.accept()
 
@@ -1217,6 +1315,7 @@ class OcrPopup(QtWidgets.QWidget):
             
             self._show_anim.addAnimation(fade)
             self._show_anim.addAnimation(morph)
+            self._show_anim.finished.connect(self._apply_mac_window_level)
             self._show_anim.start()
         else:
             self._fade_in = QtCore.QPropertyAnimation(self, b"windowOpacity")
@@ -1224,11 +1323,25 @@ class OcrPopup(QtWidgets.QWidget):
             self._fade_in.setStartValue(0.0)
             self._fade_in.setEndValue(1.0)
             self._fade_in.setEasingCurve(QtCore.QEasingCurve.Type.OutCubic)
+            self._fade_in.finished.connect(self._apply_mac_window_level)
             self._fade_in.start()
 
         super().showEvent(event)
+        if platform_api.IS_MACOS:
+            # Qt.Tool panels default to a floating NSWindow level; match the
+            # Windows semantics: normal z-order until the user pins it.  Apply
+            # after Qt finishes showing (Qt resets the level during first show
+            # and again while the opacity animation runs).
+            QtCore.QTimer.singleShot(0, self._apply_mac_window_level)
         if self.windowHandle() and not self._app_icon.isNull():
             self.windowHandle().setIcon(self._app_icon)
+
+    def _apply_mac_window_level(self):
+        if not platform_api.IS_MACOS:
+            return
+        if self.isVisible():
+            platform_api.set_window_topmost(self, bool(self._pinned))
+            platform_api.set_window_shadow(self, False)
 
     def changeEvent(self, event):
         if (

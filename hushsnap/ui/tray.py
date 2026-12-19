@@ -10,7 +10,8 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from ..config import get_resource_dir
 from ..constants import APP_ICON_FILENAME
 from ..dpi import grab_all_screens
-from .styles import BRAND_GREEN, RoundedMenu
+from .. import platform as platform_api
+from .styles import BRAND_GREEN, RoundedMenu, is_dark_appearance
 
 
 def _apply_round_mask(pil_img, radius_fraction=0.18):
@@ -95,6 +96,29 @@ def load_app_icon(ico_path: Path) -> QtGui.QIcon:
         return QtGui.QIcon(str(ico_path))
 
 
+def _make_compact_tray_icon(base_icon: QtGui.QIcon, logical_px: int = 16) -> QtGui.QIcon:
+    """Build a smaller 1x/2x tray QIcon for the macOS menu bar.
+
+    The full app icon is a filled rounded square; at the default ~22pt status
+    item size it looks noticeably heavier than system glyphs.  Render it at
+    *logical_px* (with a Retina 2x variant) so it sits visually in line with
+    the other menu-bar icons.
+    """
+    compact = QtGui.QIcon()
+    src = base_icon.pixmap(128, 128)
+    for scale in (1, 2):
+        px = logical_px * scale
+        pm = src.scaled(
+            px, px,
+            QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+            QtCore.Qt.TransformationMode.SmoothTransformation,
+        )
+        if scale == 2:
+            pm.setDevicePixelRatio(2.0)
+        compact.addPixmap(pm)
+    return compact if not compact.isNull() else base_icon
+
+
 def load_tinted_pixmap(icon_path, color_hex):
     """
     Load an SVG icon as a QPixmap and tint it using CompositionMode_SourceIn.
@@ -127,44 +151,45 @@ class MenuItemWidget(QtWidgets.QWidget):
     def __init__(self, text, icon_path, color_hex, shortcut="", is_danger=False, parent=None):
         super().__init__(parent)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setMouseTracking(True)
         self.is_danger = is_danger
         self.setObjectName("MenuItemWidget")
-        
+        self._icon_path = icon_path
+        self._icon_color = color_hex
+
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(10)
-        
+
         # Icon label
         self.icon_label = QtWidgets.QLabel()
         self.icon_label.setFixedSize(16, 16)
-        if icon_path:
-            pixmap = load_tinted_pixmap(icon_path, color_hex)
-            if not pixmap.isNull():
-                self.icon_label.setPixmap(pixmap)
         layout.addWidget(self.icon_label)
-        
+
         # Text label
         self.text_label = QtWidgets.QLabel(text)
         layout.addWidget(self.text_label)
-        
+
         layout.addStretch()
-        
+
         # Shortcut badge
         self.shortcut_label = QtWidgets.QLabel()
-        self.shortcut_label.setStyleSheet(
-            "color: #666666; font-size: 11px; padding: 2px 6px; "
-            "background-color: #F0F0F0; border-radius: 4px; font-weight: 500;"
-            "font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
-        )
         layout.addWidget(self.shortcut_label)
-        
+
         if shortcut:
             self.shortcut_label.setText(shortcut)
         else:
             self.shortcut_label.hide()
-            
+
+        # Keep hover enter/leave on the row itself rather than on child
+        # labels, so moving across text/icon doesn't flicker the highlight.
+        for child in (self.icon_label, self.text_label, self.shortcut_label):
+            child.setAttribute(
+                QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
+            )
+
         self.setLayout(layout)
-        
+
         # QSS Stylesheets for hover highlight effects
         self.normal_style = """
             #MenuItemWidget {
@@ -178,16 +203,78 @@ class MenuItemWidget(QtWidgets.QWidget):
                 border-radius: 6px;
             }
         """
-        self.setStyleSheet(self.normal_style)
-        
-        # Text tinting
-        if is_danger:
-            self.text_label.setStyleSheet("color: #D32F2F; font-size: 13px; font-weight: bold; background-color: transparent;"
-                " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;")
+        self._dark = False
+        self.refresh_theme()
+
+    def refresh_theme(self):
+        """Apply light or dark styling (macOS native NSMenu follows Dark Mode)."""
+        dark = platform_api.IS_MACOS and is_dark_appearance()
+        self._dark = dark
+        font = (
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", "
+            "\"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
+        )
+        if dark:
+            self.normal_style = """
+                #MenuItemWidget {
+                    background-color: transparent;
+                    border-radius: 6px;
+                }
+            """
+            self.hover_style = """
+                #MenuItemWidget {
+                    background-color: rgba(255, 255, 255, 30);
+                    border-radius: 6px;
+                }
+            """
+            text_color = "#FF6B6B" if self.is_danger else "#F2F2F2"
+            weight = "bold" if self.is_danger else "normal"
+            self.text_label.setStyleSheet(
+                f"color: {text_color}; font-size: 13px; font-weight: {weight};"
+                f" background-color: transparent;{font}"
+            )
+            self.shortcut_label.setStyleSheet(
+                "color: #F0F0F0; font-size: 11px; padding: 2px 6px; "
+                "background-color: rgba(255, 255, 255, 34); border-radius: 4px; "
+                f"font-weight: 500;{font}"
+            )
+            if self.is_danger:
+                icon_color = "#FF6B6B"
+            elif self._icon_color.lower() in ("#888888", "#888"):
+                icon_color = "#C9C9C9"
+            else:
+                icon_color = self._icon_color
         else:
-            self.text_label.setStyleSheet("color: #333333; font-size: 13px; background-color: transparent;"
-                " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;")
-            
+            self.normal_style = """
+                #MenuItemWidget {
+                    background-color: transparent;
+                    border-radius: 6px;
+                }
+            """
+            self.hover_style = """
+                #MenuItemWidget {
+                    background-color: #F0F0F0;
+                    border-radius: 6px;
+                }
+            """
+            text_color = "#D32F2F" if self.is_danger else "#333333"
+            weight = "bold" if self.is_danger else "normal"
+            self.text_label.setStyleSheet(
+                f"color: {text_color}; font-size: 13px; font-weight: {weight};"
+                f" background-color: transparent;{font}"
+            )
+            self.shortcut_label.setStyleSheet(
+                "color: #666666; font-size: 11px; padding: 2px 6px; "
+                "background-color: #F0F0F0; border-radius: 4px; font-weight: 500;"
+                f"{font}"
+            )
+            icon_color = self._icon_color
+        if self._icon_path:
+            pixmap = load_tinted_pixmap(self._icon_path, icon_color)
+            if not pixmap.isNull():
+                self.icon_label.setPixmap(pixmap)
+        self.setStyleSheet(self.normal_style)
+
     def enterEvent(self, event):
         self.setStyleSheet(self.hover_style)
         super().enterEvent(event)
@@ -257,9 +344,13 @@ def create_tray(
     # Load tray icon with rounded-corner alpha mask applied to every ICO frame.
     # This prevents dark anti-alias pixels in the four corners from appearing as
     # white 'ears' on a light taskbar/menu background (common in MSIX packages).
-    tray_icon_image = load_app_icon(get_resource_dir() / APP_ICON_FILENAME)
-    app.setWindowIcon(tray_icon_image)
-    
+    full_app_icon = load_app_icon(get_resource_dir() / APP_ICON_FILENAME)
+    app.setWindowIcon(full_app_icon)
+    tray_icon_image = (
+        _make_compact_tray_icon(full_app_icon, 16)
+        if platform_api.IS_MACOS else full_app_icon
+    )
+
     # Create tray icon object.
     tray_icon = QtWidgets.QSystemTrayIcon(tray_icon_image, app)
     # Tooltip shown when hovering the tray icon (otherwise Windows renders an empty bubble).
@@ -273,7 +364,13 @@ def create_tray(
     # an opaque card avoids that entirely and Windows 10 falls back to a clean
     # square.
     tray_menu = RoundedMenu(light=True)
-    tray_icon.setContextMenu(tray_menu)
+    if not platform_api.IS_MACOS:
+        tray_icon.setContextMenu(tray_menu)
+    # On macOS, QSystemTrayIcon.setContextMenu() converts the QMenu to a
+    # native NSMenu.  NSMenu items backed by custom views (QWidgetAction) do
+    # not receive Qt hover events and must draw their own highlight, so we
+    # popup the Qt QMenu ourselves on activation instead — this preserves the
+    # same custom widgets + hover highlight behaviour as Windows.
     # Tray is shown after OCR engine load completes (see app.py).
     # Delaying the tray gives a subtle "still loading" signal to the user.
 
@@ -284,11 +381,47 @@ def create_tray(
     folder_icon_path = icons_dir / "folder.svg"
     power_icon_path = icons_dir / "power.svg"
 
+    def _popup_mac_menu():
+        refresh_menu_theme()
+        if tray_menu.isVisible():
+            tray_menu.close()
+            return
+        geom = tray_icon.geometry()
+        screen = None
+        if geom.isValid() and not geom.isEmpty():
+            screen = QtWidgets.QApplication.screenAt(geom.center())
+        screen = screen or QtWidgets.QApplication.primaryScreen()
+        hint = tray_menu.sizeHint()
+        if screen is not None:
+            area = screen.availableGeometry()
+            if geom.isValid() and not geom.isEmpty():
+                x = geom.right() - hint.width() + 1
+                y = geom.bottom() + 4
+                x = max(area.left() + 4, min(x, area.right() - hint.width() - 4))
+                if y + hint.height() > area.bottom():
+                    y = max(area.top(), geom.top() - hint.height() - 4)
+                pos = QtCore.QPoint(x, int(y))
+            else:
+                pos = QtGui.QCursor.pos()
+        else:
+            pos = QtGui.QCursor.pos()
+        tray_menu.popup(pos)
+
     def on_tray_icon_activated(reason):
         """
         Handle tray icon activation.
-        If user single-clicks (Trigger), start screenshot flow directly.
+        On Windows, a single-click (Trigger) starts the screenshot flow
+        directly.  On macOS the tray menu is a Qt popup (so custom item
+        widgets get hover feedback); opening the menu is left to the menu's
+        Screenshot item.
         """
+        if platform_api.IS_MACOS:
+            if reason in (
+                QtWidgets.QSystemTrayIcon.ActivationReason.Trigger,
+                QtWidgets.QSystemTrayIcon.ActivationReason.Context,
+            ):
+                _popup_mac_menu()
+            return
         if reason == QtWidgets.QSystemTrayIcon.ActivationReason.Trigger:
             screens_and_pixmaps = grab_all_screens()
             if screens_and_pixmaps:
@@ -364,5 +497,15 @@ def create_tray(
         screenshot_action.update_shortcut(hotkey)
 
     tray_icon.update_shortcuts = update_shortcuts
+
+    # On macOS the tray menu is rendered by the native NSMenu (which follows
+    # the system's Dark/Light appearance).  Refresh the custom item widgets
+    # whenever the menu is about to open so colors stay readable in both.
+    def refresh_menu_theme():
+        for widget in tray_menu.findChildren(MenuItemWidget):
+            widget.refresh_theme()
+    tray_menu.aboutToShow.connect(refresh_menu_theme)
+    if platform_api.IS_MACOS:
+        refresh_menu_theme()
 
     return tray_icon, settings_action

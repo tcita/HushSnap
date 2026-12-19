@@ -8,6 +8,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from PIL import Image
 
 from .styles import BRAND_GREEN
+from .. import platform as platform_api
 from ..constants import (
     THUMBNAIL_WIDTH,
     THUMBNAIL_HEIGHT,
@@ -94,6 +95,11 @@ class ThumbnailWindow(QtWidgets.QWidget):
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        if platform_api.IS_MACOS:
+            # Keep the thumbnail visible when the user switches apps.
+            self.setAttribute(
+                QtCore.Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True
+            )
         self.setAcceptDrops(True)
         # Receive mouse-move events with no button held so hover can follow the
         # cursor into/out of card_rect (the click region).  Without this Qt only
@@ -624,6 +630,10 @@ class ThumbnailWindow(QtWidgets.QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if platform_api.IS_MACOS:
+            # We paint our own shadow into the transparent margin; the native
+            # NSWindow shadow would double up into a translucent backing plate.
+            platform_api.set_window_shadow(self, False)
         self.pos_anim.start()
         self.fade_in_anim.start()
         self._start_timer()
@@ -1026,8 +1036,15 @@ class ThumbnailWindow(QtWidgets.QWidget):
         painter.drawRoundedRect(QtCore.QRectF(self.card_rect).adjusted(0.5, 0.5, -0.5, -0.5), THUMBNAIL_CORNER_RADIUS, THUMBNAIL_CORNER_RADIUS)
 
         if self._hovered:
+            # Draw the hover ring just outside the card edge so it encloses
+            # the rounded thumbnail instead of sitting on top of its content
+            # (the sharp image touches the card edge on its constrained axis).
             painter.setPen(QtGui.QPen(QtGui.QColor(BRAND_GREEN), 1.5))
-            painter.drawRoundedRect(QtCore.QRectF(self.card_rect).adjusted(1, 1, -1, -1), THUMBNAIL_CORNER_RADIUS, THUMBNAIL_CORNER_RADIUS)
+            painter.drawRoundedRect(
+                QtCore.QRectF(self.card_rect).adjusted(-0.75, -0.75, 0.75, 0.75),
+                THUMBNAIL_CORNER_RADIUS + 1.0,
+                THUMBNAIL_CORNER_RADIUS + 1.0,
+            )
 
         # ── Corner ornament (optional, hugs the card's top-left corner) ──
         # Drawn AFTER the card content/border but BEFORE the action pill, using

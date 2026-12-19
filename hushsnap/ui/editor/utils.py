@@ -8,15 +8,17 @@ logger = logging.getLogger(__name__)
 
 # Per-UI-language preferred annotation fonts (HushSnap's own UI language, not
 # the OS display language). Each is the canonical system font for that script
-# on Windows, with complete glyph coverage and stable metrics - important
+# on the host OS, with complete glyph coverage and stable metrics - important
 # because the editor's outlined text (_draw_outlined_text) scales stroke width
 # to the font's pixel size, so a metrics-stable font renders cleanly. Absent a
 # matching UI language, the editor falls back to the OS GeneralFont and then to
 # Qt's default sans-serif (see _default_annotation_font).
+# Each language lists candidates in platform-preference order; the first
+# installed family wins (Windows families first, then macOS equivalents).
 _LANG_FONTS = {
-    "zh": "Microsoft YaHei",
-    "zh_tw": "Microsoft JhengHei",
-    "ja": "Yu Gothic UI",
+    "zh": ("Microsoft YaHei", "PingFang SC"),
+    "zh_tw": ("Microsoft JhengHei", "PingFang TC"),
+    "ja": ("Yu Gothic UI", "Hiragino Sans"),
 }
 
 
@@ -40,9 +42,9 @@ def _default_annotation_font(lang: str) -> str:
     check membership in families() instead.
     """
     installed = set(QtGui.QFontDatabase.families())
-    preferred = _LANG_FONTS.get(lang)
-    if preferred and preferred in installed:
-        return preferred
+    for preferred in _LANG_FONTS.get(lang, ()):
+        if preferred in installed:
+            return preferred
     sys_family = QtGui.QFontDatabase.systemFont(
         QtGui.QFontDatabase.SystemFont.GeneralFont
     ).family()

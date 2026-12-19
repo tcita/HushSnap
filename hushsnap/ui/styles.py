@@ -73,7 +73,7 @@ QLabel#headerTitle {{
     font-weight: 600;
     border: none;
     background: transparent;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 """
 
@@ -106,7 +106,7 @@ QLabel#subtitle {{
     font-size: 13px;
     border: none;
     background: transparent;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 """
 
@@ -117,7 +117,7 @@ QLabel#kbdPill {{
     border-radius: 4px;
     background: {SETTINGS_KBD_BG};
     padding: 3px 7px;
-    font-family: "Consolas", "Segoe UI", monospace;
+    font-family: "Consolas", "Segoe UI", "SF Mono", "Menlo", "Monaco", monospace;
     font-size: 13px;
     color: {SETTINGS_KBD_TEXT};
 }}
@@ -128,7 +128,7 @@ PLUS_LABEL_STYLE = f"""
 QLabel#plusLabel {{
     color: {SETTINGS_PLUS_COLOR};
     font-size: 13px;
-    font-family: "Consolas", "Segoe UI", monospace;
+    font-family: "Consolas", "Segoe UI", "SF Mono", "Menlo", "Monaco", monospace;
     border: none;
     background: transparent;
     padding: 0 1px;
@@ -145,7 +145,7 @@ QPushButton#ghostButton {{
     color: {SETTINGS_GHOST_TEXT};
     font-size: 12px;
     margin-left: 6px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 QPushButton#ghostButton:hover {{
     background: {SETTINGS_GHOST_HOVER_BG};
@@ -164,7 +164,7 @@ QLabel#statusLabel {{
     padding: 0 4px;
     border: none;
     background: transparent;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 """
 
@@ -180,7 +180,7 @@ QLineEdit {{
     border: 1px solid {SETTINGS_CARD_BORDER};
     border-radius: 6px;
     padding: 10px 14px;
-    font-family: "Consolas", "Segoe UI", monospace;
+    font-family: "Consolas", "Segoe UI", "SF Mono", "Menlo", "Monaco", monospace;
     font-size: 19px;
     color: {SETTINGS_LABEL_COLOR};
     background: {SETTINGS_KBD_BG};
@@ -196,7 +196,7 @@ QLabel#captureHint {{
     font-size: 13px;
     border: none;
     background: transparent;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 """
 
@@ -205,7 +205,7 @@ QLabel#captureFeedback {{
     font-size: 13px;
     border: none;
     background: transparent;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 """
 
@@ -218,7 +218,7 @@ QPushButton#saveButton {{
     color: white;
     font-size: 13px;
     font-weight: 500;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 QPushButton#saveButton:hover {{
     background: #444;
@@ -240,7 +240,7 @@ QPushButton#cancelButton {{
     padding: 7px 16px;
     color: {SETTINGS_GHOST_TEXT};
     font-size: 13px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 QPushButton#cancelButton:hover {{
     background: #F5F5F5;
@@ -260,7 +260,7 @@ QComboBox#settingsCombo {{
     font-size: 14px;
     color: {SETTINGS_LABEL_COLOR};
     min-width: 120px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 QComboBox#settingsCombo:hover {{
     border-color: #BBBBBB;
@@ -286,14 +286,14 @@ QComboBox#settingsCombo QAbstractItemView {{
     selection-color: {SETTINGS_LABEL_COLOR};
     color: {SETTINGS_LABEL_COLOR};
     font-size: 14px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 QComboBox#settingsCombo QAbstractItemView::item {{
     padding: 7px 14px;
     min-height: 30px;
     color: {SETTINGS_LABEL_COLOR};
     font-size: 14px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 QComboBox#settingsCombo QAbstractItemView::item:hover {{
     background-color: {SETTINGS_GHOST_HOVER_BG};
@@ -309,7 +309,7 @@ QLabel#sectionHeader {{
     padding: 10px 4px 4px 4px;
     border: none;
     background: transparent;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 """
 
@@ -321,7 +321,7 @@ QMessageBox {{
 QMessageBox QLabel {{
     color: {SETTINGS_LABEL_COLOR};
     font-size: 14px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 QMessageBox QPushButton {{
     background-color: #FFFFFF;
@@ -331,7 +331,7 @@ QMessageBox QPushButton {{
     color: {SETTINGS_LABEL_COLOR};
     font-size: 13px;
     min-width: 60px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }}
 QMessageBox QPushButton:hover {{
     background-color: {SETTINGS_GHOST_HOVER_BG};
@@ -358,7 +358,7 @@ QMenu::item {
     background-color: transparent;
     border-radius: 6px;
     margin: 2px 8px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }
 QMenu::item:selected {
     background-color: rgba(95, 201, 138, 50);
@@ -383,11 +383,11 @@ QMenu {
     border: 1px solid #E5E5E5;
     padding: 8px;
     font-size: 13px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }
 QMenu::item {
     font-size: 13px;
-    font-family: "Microsoft YaHei", "Microsoft JhengHei", sans-serif;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
 }
 QMenu::separator {
     height: 1px;
@@ -395,6 +395,70 @@ QMenu::separator {
     margin: 3px 8px;
 }
 """
+
+# macOS tray menu styles: the tray menu is a Qt popup on macOS (the native
+# NSMenu path does not deliver hover events to custom QWidgetAction views),
+# so it draws its own rounded corners with a translucent window surface.
+TRAY_MENU_STYLE_MAC_LIGHT = """
+QMenu {
+    background-color: #FAFAFA;
+    border: 1px solid rgba(0, 0, 0, 32);
+    border-radius: 12px;
+    padding: 8px;
+    font-size: 13px;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+}
+QMenu::item {
+    font-size: 13px;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+}
+QMenu::separator {
+    height: 1px;
+    background: #E4E4E4;
+    margin: 3px 8px;
+}
+"""
+
+TRAY_MENU_STYLE_DARK = """
+QMenu {
+    background-color: #2B2B2B;
+    border: 1px solid rgba(255, 255, 255, 30);
+    border-radius: 12px;
+    padding: 8px;
+    font-size: 13px;
+    color: #F2F2F2;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+}
+QMenu::item {
+    font-size: 13px;
+    color: #F2F2F2;
+    font-family: "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+}
+QMenu::separator {
+    height: 1px;
+    background: rgba(255, 255, 255, 25);
+    margin: 3px 8px;
+}
+"""
+
+
+def is_dark_appearance() -> bool:
+    """True when the system/appearance is currently in Dark Mode."""
+    try:
+        scheme = QtGui.QGuiApplication.styleHints().colorScheme()
+        if scheme == QtCore.Qt.ColorScheme.Dark:
+            return True
+        if scheme == QtCore.Qt.ColorScheme.Light:
+            return False
+    except Exception:
+        pass
+    app = QtWidgets.QApplication.instance()
+    if app is not None:
+        try:
+            return app.palette().color(QtGui.QPalette.ColorRole.Window).lightness() < 128
+        except Exception:
+            pass
+    return False
 
 
 def round_window_corners_via_dwm(widget) -> bool:
@@ -445,9 +509,23 @@ class RoundedMenu(QtWidgets.QMenu):
     def __init__(self, parent=None, light=False):
         super().__init__(parent)
         self._light = light
-        self.setStyleSheet(TRAY_MENU_STYLE if light else MODERN_MENU_STYLE)
+        self._apply_theme()
+
+    def _apply_theme(self):
+        if not self._light:
+            self.setStyleSheet(MODERN_MENU_STYLE)
+            return
+        from .. import platform as platform_api
+        if platform_api.IS_MACOS:
+            self.setStyleSheet(
+                TRAY_MENU_STYLE_DARK if is_dark_appearance() else TRAY_MENU_STYLE_MAC_LIGHT
+            )
+        else:
+            self.setStyleSheet(TRAY_MENU_STYLE)
 
     def showEvent(self, event):
+        # Follow live Dark/Light appearance changes on macOS.
+        self._apply_theme()
         super().showEvent(event)
         round_window_corners_via_dwm(self)
 

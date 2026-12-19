@@ -27,6 +27,7 @@ from ..config import (
 )
 from ..constants import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN
 from ..system import startup_manager
+from .. import platform as platform_api
 from .thumbnail import thumbnail_manager
 from .styles import (
     BRAND_GREEN,
@@ -146,7 +147,7 @@ class CategoryList(QtWidgets.QListWidget):
             "  font-size: 14px;"
             "  font-weight: 500;"
             "  border: none;"
-            "  font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            "  font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
             "}"
             "QListWidget::item:selected {"
             "  background: #FFFFFF;"
@@ -269,7 +270,7 @@ def _row_label_font() -> QtGui.QFont:
     synthetic 600/500 emboldening.
     """
     font = QtGui.QFont()
-    font.setFamilies(["Microsoft YaHei", "Microsoft JhengHei", "Segoe UI"])
+    font.setFamilies(["Microsoft YaHei", "Microsoft JhengHei", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue"])
     font.setPixelSize(14)
     font.setWeight(QtGui.QFont.Weight.Bold)
     font.setHintingPreference(QtGui.QFont.HintingPreference.PreferNoHinting)
@@ -684,7 +685,7 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
         self.status_title = QtWidgets.QLabel(self.translate("settings_hotkey_capture_waiting"))
         self.status_title.setStyleSheet(
             f"font-size: 14px; font-weight: bold; color: {BRAND_GREEN}; "
-            "font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"Segoe UI\", sans-serif; "
+            "font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif; "
             "background: transparent; border: none;"
         )
         status_row.addWidget(self.status_title, alignment=QtCore.Qt.AlignmentFlag.AlignVCenter)
@@ -764,7 +765,7 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
 
         placeholder = QtWidgets.QLabel(self.translate("settings_hotkey_capture_placeholder"))
         placeholder.setStyleSheet(
-            "color: #999999; font-size: 14px; font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            "color: #999999; font-size: 14px; font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
             "background: transparent; border: none;"
         )
         self.pills_layout.addWidget(placeholder, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -793,7 +794,7 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
             pill = _make_kbd_pill(part)
             pill.setStyleSheet(
                 f"border: 1.5px solid {accent}; border-radius: 5px; background: #FFFFFF; "
-                "padding: 4px 10px; font-family: 'Consolas', 'Segoe UI', monospace; "
+                "padding: 4px 10px; font-family: 'Consolas', 'Segoe UI', 'SF Mono', 'Menlo', 'Monaco', monospace; "
                 f"font-size: 14px; font-weight: bold; color: {accent};"
             )
             self.pills_layout.addWidget(pill, alignment=QtCore.Qt.AlignmentFlag.AlignVCenter)
@@ -844,14 +845,14 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
             self.pulse_dot.set_color(SETTINGS_WARNING_COLOR)
             self.status_title.setStyleSheet(
                 f"font-size: 14px; font-weight: bold; color: {SETTINGS_WARNING_COLOR}; "
-                "font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"Segoe UI\", sans-serif; "
+                "font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif; "
                 "background: transparent; border: none;"
             )
         else:
             self.pulse_dot.set_color(BRAND_GREEN)
             self.status_title.setStyleSheet(
                 f"font-size: 14px; font-weight: bold; color: {BRAND_GREEN}; "
-                "font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"Segoe UI\", sans-serif; "
+                "font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif; "
                 "background: transparent; border: none;"
             )
         self.status_title.setText(title_text)
@@ -867,7 +868,7 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
         self.feedback_label.setStyleSheet(
             f"font-size: 13px; font-weight: {weight}; border: none;"
             f" background: transparent; color: {color};"
-            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
         )
 
     def keyPressEvent(self, event):
@@ -890,14 +891,27 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
 
         modifiers = event.modifiers()
         modifier_tokens = []
-        if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
-            modifier_tokens.append("Ctrl")
-        if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
-            modifier_tokens.append("Alt")
-        if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
-            modifier_tokens.append("Shift")
-        if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
-            modifier_tokens.append("Win")
+        if platform_api.IS_MACOS:
+            # Qt on macOS swaps the two: ControlModifier is the ⌘ Command
+            # key and MetaModifier is the ⌃ Control key.  Map them to the
+            # tokens the config parser understands ("Cmd" → MOD_WIN).
+            if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
+                modifier_tokens.append("Cmd")
+            if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
+                modifier_tokens.append("Alt")
+            if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
+                modifier_tokens.append("Shift")
+            if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
+                modifier_tokens.append("Ctrl")
+        else:
+            if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
+                modifier_tokens.append("Ctrl")
+            if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
+                modifier_tokens.append("Alt")
+            if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
+                modifier_tokens.append("Shift")
+            if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
+                modifier_tokens.append("Win")
 
         requested_hotkey = "+".join(modifier_tokens + [key_token]) if modifier_tokens else key_token
         try:
@@ -996,7 +1010,7 @@ class ConfirmDialog(QtWidgets.QDialog):
             "font-size: 14px;"
             f" color: {SETTINGS_LABEL_COLOR};"
             " background: transparent; border: none;"
-            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
         )
         top.addWidget(body, 1, QtCore.Qt.AlignmentFlag.AlignVCenter)
 
@@ -1029,7 +1043,7 @@ class ConfirmDialog(QtWidgets.QDialog):
             " padding: 0 18px;"
             " font-size: 13px;"
             f" color: {SETTINGS_LABEL_COLOR};"
-            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
             "}"
             "QPushButton:hover {"
             f" background: {SETTINGS_GHOST_HOVER_BG};"
@@ -1050,7 +1064,7 @@ class ConfirmDialog(QtWidgets.QDialog):
             " padding: 0 18px;"
             " font-size: 13px; font-weight: 600;"
             " color: #FFFFFF;"
-            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;"
+            " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
             "}"
             "QPushButton:hover {"
             " background: #D48317;"
@@ -1460,7 +1474,7 @@ class SettingsDialogController(QtCore.QObject):
         footer_layout.setContentsMargins(0, 0, 0, 8)
         version_label = QtWidgets.QLabel(f"HushSnap v{__version__}  ·  TCITA Studio")
         version_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        version_label.setStyleSheet("font-size: 11px; color: #BBB; border: none; background: transparent; font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", sans-serif;")
+        version_label.setStyleSheet("font-size: 11px; color: #BBB; border: none; background: transparent; font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;")
         footer_layout.addWidget(version_label)
         
         # Add footer to content side

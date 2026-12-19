@@ -2,6 +2,7 @@ import logging
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .styles import BRAND_GREEN
+from .. import platform as platform_api
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +18,7 @@ def _label_font(px: int) -> QtGui.QFont:
     Disabling hinting lets antialiasing smooth those curves instead.
     """
     font = QtGui.QFont()
-    font.setFamilies(["Microsoft YaHei", "Microsoft JhengHei", "Segoe UI"])
+    font.setFamilies(["Microsoft YaHei", "Microsoft JhengHei", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue"])
     font.setPixelSize(px)
     font.setHintingPreference(QtGui.QFont.HintingPreference.PreferNoHinting)
     return font
@@ -56,6 +57,10 @@ class Toast(QtWidgets.QFrame):
         )
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        if platform_api.IS_MACOS:
+            self.setAttribute(
+                QtCore.Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True
+            )
 
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

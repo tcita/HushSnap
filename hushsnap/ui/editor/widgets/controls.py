@@ -3,6 +3,7 @@ from ..constants import (
     _SWATCH_COLORS, _SWATCH_COLS, _SWATCH_SIZE, _SWATCH_PAD, _SWATCH_GAP
 )
 from ...styles import BRAND_GREEN
+from .... import platform as platform_api
 
 
 # Curated font list for the text tool. A plain QComboBox (not QFontComboBox)
@@ -10,14 +11,18 @@ from ...styles import BRAND_GREEN
 # noise for a screenshot annotation tool. Each item is rendered in its own
 # family via Qt.FontRole, so the popup still gives a live preview per row.
 #
-# Win10/11 constants (always present, not probed): Segoe UI, Consolas.
-# Probed families: Arial, Times New Roman, and the three CJK UI fonts. The CJK
-# three are listed together (not gated by UI language) - a machine with
-# multiple language packs may have several installed, and the user may want to
-# annotate in a script other than their UI language. "命中即显示"。
-_CURATED_ALWAYS = ["Segoe UI", "Consolas"]
-_CURATED_PROBED = ["Arial", "Times New Roman", "Microsoft YaHei",
-                   "Microsoft JhengHei", "Yu Gothic UI"]
+# Platform-native defaults are always listed (not probed); script-specific
+# families are probed and only shown when installed. The CJK families are
+# listed together (not gated by UI language) - a machine may have several
+# installed, and the user may want to annotate in another script.
+if platform_api.IS_MACOS:
+    _CURATED_ALWAYS = ["Helvetica Neue", "Menlo"]
+    _CURATED_PROBED = ["Arial", "Times New Roman", "PingFang SC",
+                       "PingFang TC", "Hiragino Sans"]
+else:
+    _CURATED_ALWAYS = ["Segoe UI", "Consolas"]
+    _CURATED_PROBED = ["Arial", "Times New Roman", "Microsoft YaHei",
+                       "Microsoft JhengHei", "Yu Gothic UI"]
 
 
 class _CuratedFontComboBox(QtWidgets.QComboBox):

@@ -23,6 +23,7 @@ from .constants import (
     DEBUG_TOPMOST_DELAY_MS,
 )
 from .logging_config import get_logger
+from . import platform as platform_api
 from .system.win32_window_utils import (
     get_hwnd_value,
     get_window_snapshot,
@@ -87,6 +88,17 @@ def claim_foreground(widget, *, primary: bool = True):
     escalation is attempted — see the module-level strategy comment.
     """
     try:
+        if platform_api.IS_MACOS:
+            # NSWindow's WindowStaysOnTopHint level (~8) sits BELOW the macOS
+            # menu bar / status items (level 24).  Raise the overlay above the
+            # menu bar and Dock so the dim mask covers the entire frozen grab,
+            # matching system screenshot UI.
+            platform_api.set_window_level(widget, 1000)  # NSScreenSaverWindowLevel
+        if primary and platform_api.IS_MACOS:
+            # Accessory/LSUIElement apps do not become active by merely
+            # showing a window; activate explicitly so Esc and mouse input
+            # reach the overlay after a global hotkey press.
+            platform_api.activate_app()
         widget.raise_()
         if primary:
             widget.activateWindow()
@@ -153,6 +165,10 @@ class CaptureWindow(QtWidgets.QWidget):
         )
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow, True)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        if platform_api.IS_MACOS:
+            self.setAttribute(
+                QtCore.Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True
+            )
 
         if screen is None:
             screen = cursor_screen()
@@ -162,7 +178,13 @@ class CaptureWindow(QtWidgets.QWidget):
         if self.windowHandle() and screen and isinstance(screen, QtGui.QScreen):
             self.windowHandle().setScreen(screen)
 
-        self.setWindowState(QtCore.Qt.WindowState.WindowFullScreen)
+        if platform_api.IS_WINDOWS:
+            # Windows: real fullscreen state covers the taskbar.
+            self.setWindowState(QtCore.Qt.WindowState.WindowFullScreen)
+        # macOS: WindowFullScreen on a Qt.Tool window shrinks it to the
+        # available area (menu bar excluded).  Plain topmost + geometry()
+        # covers the whole screen INCLUDING the menu bar and Dock, which is
+        # what the overlay needs to match the grabbed pixmap 1:1.
         self.setGeometry(screen.geometry())
 
         # Track this screen's geometry in *physical* virtual-desktop pixels.
@@ -242,6 +264,10 @@ class CaptureWindow(QtWidgets.QWidget):
     def showEvent(self, event):
         """Window show event: claim foreground/topmost and arm housekeeping."""
         super().showEvent(event)
+        if platform_api.IS_MACOS:
+            # Apply immediately as well (the deferred claim below repeats it)
+            # so the menu bar is covered from the first visible frame.
+            platform_api.set_window_level(self, 1000)
         # Defer so the native window handle is fully ready, then claim focus
         # via the ShareX-style light path. Sibling overlays pass primary=False
         # so they stay topmost without fighting the cursor's screen for the
