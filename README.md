@@ -7,12 +7,19 @@
 <div align="center">
   <img src="assets/logo.png" alt="HushSnap" width="120">
   <h1>HushSnap</h1>
-  <a href="https://apps.microsoft.com/detail/9p0qzv5z8njz">
-    <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Download from the Microsoft Store" width="200">
-  </a>
 </div>
 
-<br><br>
+<br>
+
+> **Experimental macOS branch — source-only, no prebuilt distribution**
+>
+> This branch adds an experimental, personal-use macOS port on top of the Windows mainline. There are **no precompiled macOS binaries, DMG/PKG installers, GitHub Releases, or Mac App Store / Microsoft Store distributions** for this branch. Build it locally from source (`./scripts/build/build_mac.sh` → `dist/HushSnap.app`).
+>
+> The macOS build is locally ad-hoc signed and not notarized. On first launch, grant **Screen Recording** permission in System Settings → Privacy & Security → Screen Recording, then relaunch HushSnap. Permission handling is tied to the code signature / install path, so moving the app or changing the signature may require re-granting. When the menu bar is crowded, the tray icon may be hidden behind the macOS `<<` overflow control.
+>
+> The Windows mainline (`master`) remains the supported release and continues to be distributed via the Microsoft Store / MSIX. Linux is not supported.
+
+<br>
 
 <table align="center" width="600">
 <tr>
@@ -22,7 +29,7 @@
 
 A subtle thumbnail fades in at the bottom-right corner. **It is the interface:** use its controls to edit or pin, drag it to save, or click it for OCR. **The recognized text pops up already reformatted into a clean, readable layout you can edit on the spot.** HushSnap stays quietly in the tray until you need it. Everything runs locally—your screenshots and recognized text never leave your device.
 
-**Requirements:** Windows 10 1809+ or Windows 11 (x64). HushSnap is Windows-only — it relies on Win32 APIs and ships as an MSIX package; Linux and macOS are not supported.
+**Requirements:** Windows 10 1809+ or Windows 11 (x64) for the Windows mainline (`master`, MSIX). This experimental branch additionally targets Apple Silicon macOS (tested on macOS 27.3); it is source-only and requires local Screen Recording permission. Linux is not supported.
 
 [HushSnap Website](https://tcita.github.io/HushSnap/)
 
@@ -86,7 +93,7 @@ The engine supports the following 50 languages out of the box:
 
 ### Minimal cv2 build
 
-The shipped MSIX is slimmed down: HushSnap uses a purpose-built **24.8 MB static `cv2.pyd`** instead of the official 82 MB `opencv-python` wheel — 70% smaller, OCR output byte-identical (this is a size optimization only; the standard pip wheel works too). The trimmed package is committed in the repo (`third_party/` binary + the `cv2/` package at repo root, which dev and tests import directly). Rebuild when OpenCV or Python changes:
+The Windows MSIX package is slimmed down: HushSnap uses a purpose-built **24.8 MB static `cv2.pyd`** instead of the official 82 MB `opencv-python` wheel — 70% smaller, OCR output byte-identical (this is a size optimization only; the standard pip wheel works too). The trimmed package is committed in the repo (`third_party/` binary + the `cv2/` package at repo root, which dev and tests import directly). On macOS, the build uses the standard `opencv-python-headless` wheel instead. Rebuild when OpenCV or Python changes:
 
 ```powershell
 pwsh scripts/build/build_minimal_opencv.ps1 -NoIPP -ForceClean
@@ -142,7 +149,31 @@ Run tests: `pwsh scripts/run_tests.ps1` (picks `.venv` / the active venv / PATH 
   - Packaged run (MSIX): `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalState\`
   - Packaged run (PyInstaller standalone): `%LOCALAPPDATA%\HushSnap\`
 
-## Building (MSIX)
+## macOS experimental build & run (source-only)
+
+Requirements: Apple Silicon Mac (tested on macOS 27.3), Python 3.13, and the Xcode Command Line Tools. Run from the repo root:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# Run from source (debug/dev data dir: ~/Library/Application Support/HushSnap_Dev)
+.venv/bin/python HushSnap.py
+
+# Build a local .app bundle -> dist/HushSnap.app
+./scripts/build/build_mac.sh
+```
+
+There is no prebuilt macOS release and no DMG/PKG/App Store distribution. To install the locally built app:
+
+```bash
+cp -R dist/HushSnap.app /Applications/
+open -a /Applications/HushSnap.app
+```
+
+First launch requires granting **Screen Recording** in System Settings → Privacy & Security → Screen Recording, then quitting and relaunching HushSnap. The build is ad-hoc signed (not notarized); if you move the app or replace it with a differently signed build, macOS may ask for permission again. Release data lives in `~/Library/Application Support/HushSnap` (dev runs use `HushSnap_Dev`). The default hotkey is `Option+Q` (stored as `Alt+Q` in config); Launch at Startup writes `~/Library/LaunchAgents/com.hushsnap.app.plist`. If the menu bar is crowded, the icon may move into the `<<` overflow area. Tests: `.venv/bin/python -m pytest tests/ -q`.
+
+## Building MSIX (Windows mainline)
 
 Prerequisites: Windows 10/11 SDK (`makeappx.exe` and `signtool.exe`), [`uv`](https://docs.astral.sh/uv/) on PATH, and Python 3.13 (64-bit). Run from the repo root:
 
@@ -165,7 +196,8 @@ To produce a locally-installable MSIX for an older release, `git checkout vX.Y.Z
 
 ---
 
-## Installation
+## Installation & distribution
 
-HushSnap is distributed exclusively through the [Microsoft Store](https://apps.microsoft.com/detail/9p0qzv5z8njz).
+- **Windows mainline (`master`):** HushSnap is distributed exclusively through the [Microsoft Store](https://apps.microsoft.com/detail/9p0qzv5z8njz).
+- **macOS experimental branch:** source-only; no prebuilt binaries, DMG/PKG, Homebrew cask, GitHub Releases, Mac App Store, or Microsoft Store distribution. Build and install locally as described in [macOS experimental build & run](#macos-experimental-build--run-source-only).
 

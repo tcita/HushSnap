@@ -7,12 +7,19 @@
 <div align="center">
   <img src="assets/logo.png" alt="HushSnap" width="120">
   <h1>HushSnap</h1>
-  <a href="https://apps.microsoft.com/detail/9p0qzv5z8njz">
-    <img src="https://get.microsoft.com/images/zh-cn%20dark.svg" alt="从 Microsoft Store 下载" width="200">
-  </a>
 </div>
 
-<br><br>
+<br>
+
+> **macOS 实验分支声明 — 仅源码，不提供分发版**
+>
+> 本分支在 Windows 主线基础上加入了实验性 macOS 支持，仅供个人开发与自用。本分支**不提供任何预编译 macOS 二进制、DMG/PKG 安装包、GitHub Release，也不通过 Mac App Store 或 Microsoft Store 分发**。如需使用，请自行从源码构建：`./scripts/build/build_mac.sh` → `dist/HushSnap.app`。
+>
+> macOS 构建为本机 ad-hoc 签名、未公证。首次启动需要在「系统设置 → 隐私与安全性 → 屏幕录制」中授予 **HushSnap** 屏幕录制权限，然后退出并重新打开应用。权限与代码签名/安装路径相关，移动应用或更换签名构建后可能需要重新授权。当菜单栏图标过多时，HushSnap 图标可能会被系统收纳进 `<<` 溢出区。
+>
+> Windows 主线（`master`）仍是正式受支持的版本，继续通过 Microsoft Store / MSIX 分发。不支持 Linux。
+
+<br>
 
 <table align="center" width="600">
 <tr>
@@ -22,7 +29,7 @@
 
 右下角会淡入一张小缩略图。**它就是交互界面：** 用它上面的按钮编辑或置顶，拖拽保存，单击做 OCR。**识别出的文字会弹出来，排版干净，可以直接编辑。** 平时 HushSnap 安静地待在托盘里。全程本地运行——截图和识别文字不会离开你的设备。
 
-**系统要求：** Windows 10 1809 及以上或 Windows 11（x64）。HushSnap 仅支持 Windows——依赖 Win32 API 并以 MSIX 包分发，不支持 Linux / macOS。
+**系统要求：** Windows 主线（`master`，MSIX）支持 Windows 10 1809 及以上或 Windows 11（x64）。本实验分支额外提供 Apple Silicon macOS 支持（已在 macOS 27.3 上测试），仅源码提供，需要本地授予屏幕录制权限。不支持 Linux。
 
 [HushSnap 官网](https://tcita.github.io/HushSnap/)
 
@@ -86,7 +93,7 @@ HushSnap 使用 [**PP-OCRv6**](https://github.com/PaddlePaddle/PaddleOCR) 作为
 
 ### 精简 cv2 构建
 
-发布的 MSIX 经过瘦身：HushSnap 使用自制的 **24.8 MB 静态 `cv2.pyd`**，替代官方 82 MB 的 `opencv-python` wheel——体积减少 70%，OCR 输出逐字节一致（这只是体积优化，用标准 pip wheel 也能正常工作）。精简包已包含在仓库中（`third_party/` 二进制，以及仓库根目录的 `cv2/` 包，开发和测试直接引用）。OpenCV 或 Python 版本变化时需重新构建：
+Windows 发布的 MSIX 经过瘦身：HushSnap 使用自制的 **24.8 MB 静态 `cv2.pyd`**，替代官方 82 MB 的 `opencv-python` wheel——体积减少 70%，OCR 输出逐字节一致（这只是体积优化，用标准 pip wheel 也能正常工作）。精简包已包含在仓库中（`third_party/` 二进制，以及仓库根目录的 `cv2/` 包，开发和测试直接引用）。macOS 构建则使用标准的 `opencv-python-headless` wheel。OpenCV 或 Python 版本变化时需重新构建：
 
 ```powershell
 pwsh scripts/build/build_minimal_opencv.ps1 -NoIPP -ForceClean
@@ -140,7 +147,31 @@ python HushSnap.py
   - 打包运行（MSIX）：`%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalState\`
   - 打包运行（PyInstaller 单文件）：`%LOCALAPPDATA%\HushSnap\`
 
-## 构建（MSIX）
+## macOS 实验构建与运行（仅源码）
+
+环境要求：Apple Silicon Mac（已在 macOS 27.3 上测试）、Python 3.13、已安装 Xcode 命令行工具。在项目根目录运行：
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# 源码运行（开发数据目录：~/Library/Application Support/HushSnap_Dev）
+.venv/bin/python HushSnap.py
+
+# 本地构建 .app → dist/HushSnap.app
+./scripts/build/build_mac.sh
+```
+
+本分支不提供 macOS 预编译发行版，也没有 DMG/PKG、Homebrew Cask、GitHub Release、Mac App Store 或 Microsoft Store 分发。本地构建后可这样安装：
+
+```bash
+cp -R dist/HushSnap.app /Applications/
+open -a /Applications/HushSnap.app
+```
+
+首次启动需要在「系统设置 → 隐私与安全性 → 屏幕录制」中允许 **HushSnap**，然后退出并重新打开。构建为本机 ad-hoc 签名、未公证；如果移动应用或替换为其他签名的构建，系统可能要求重新授权。正式数据目录为 `~/Library/Application Support/HushSnap`（开发运行使用 `HushSnap_Dev`）；默认快捷键是 `Option+Q`（配置中写作 `Alt+Q`）；开机启动会写入 `~/Library/LaunchAgents/com.hushsnap.app.plist`。菜单栏图标较多时可能收进 `<<` 溢出区。测试命令：`.venv/bin/python -m pytest tests/ -q`。
+
+## 构建 MSIX（Windows 主线）
 
 前置条件：Windows 10/11 SDK（提供 `makeappx.exe` 与 `signtool.exe`）、[`uv`](https://docs.astral.sh/uv/) 在 PATH，以及 Python 3.13（64 位）。在项目根目录以命令行运行：
 
@@ -163,6 +194,7 @@ build_msix.bat -Version 0.0.0
 
 ---
 
-## 安装
+## 安装与分发
 
-HushSnap 仅通过 [Microsoft Store](https://apps.microsoft.com/detail/9p0qzv5z8njz) 分发。
+- **Windows 主线（`master`）：** HushSnap 仅通过 [Microsoft Store](https://apps.microsoft.com/detail/9p0qzv5z8njz) 分发。
+- **macOS 实验分支：** 仅提供源码；不提供预编译二进制、DMG/PKG、Homebrew Cask、GitHub Release、Mac App Store 或 Microsoft Store 分发。请按 [macOS 实验构建与运行](#macos-实验构建与运行仅源码) 自行本地构建安装。
