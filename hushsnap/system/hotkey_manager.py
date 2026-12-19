@@ -11,6 +11,7 @@ from ..config import parse_hotkey, read_hotkey_text_from_config
 from ..constants import (
     RELOAD_TIMER_MS,
 )
+from .. import platform as platform_api
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,10 @@ class HotkeyManager(QtCore.QObject):
     # Signal to notify the app about hotkey status updates (e.g., success, conflict)
     # Payload: (title_key, body_key, is_error, **kwargs)
     status_requested = QtCore.pyqtSignal(str, str, bool, dict)
+    # Emitted when the global hotkey fires. Only used on platforms whose
+    # backend delivers the trigger directly (macOS Carbon); Windows emits
+    # WM_HOTKEY via the native event filter in hotkey.py instead.
+    triggered = QtCore.pyqtSignal()
 
     def __init__(self, translate, config_path, modifier, virtual_key, name):
         """
@@ -40,13 +45,19 @@ class HotkeyManager(QtCore.QObject):
         self.config_path = config_path
         self.hotkey_registered = False
 
-        # Use GlobalAddAtom to generate a system-unique hotkey ID.
-        # "HushSnap_Hotkey_Atom" generates an atom in the 0xC000-0xFFFF range,
-        # which helps avoid ID collisions with other programs.
-        self.hotkey_id = ctypes.windll.kernel32.GlobalAddAtomW("HushSnap_Hotkey_Atom")
-        if not self.hotkey_id:
-            # Fallback to a fixed ID if atom creation fails.
-            self.hotkey_id = 0xBFFF
+        self._mac_backend = None
+        if platform_api.IS_MACOS:
+            from ..platform._mac import MacGlobalHotkey
+            self.hotkey_id = 0
+            self._mac_backend = MacGlobalHotkey(self._on_mac_hotkey_pressed)
+        else:
+            # Use GlobalAddAtom to generate a system-unique hotkey ID.
+            # "HushSnap_Hotkey_Atom" generates an atom in the 0xC000-0xFFFF range,
+            # which helps avoid ID collisions with other programs.
+            self.hotkey_id = ctypes.windll.kernel32.GlobalAddAtomW("HushSnap_Hotkey_Atom")
+            if not self.hotkey_id:
+                # Fallback to a fixed ID if atom creation fails.
+                self.hotkey_id = 0xBFFF
 
         self.current_hotkey_modifier = modifier
         self.current_hotkey_virtual_key = virtual_key
@@ -70,11 +81,8 @@ class HotkeyManager(QtCore.QObject):
         Returns:
             bool: True on success, False on conflict.
         """
-        if not ctypes.windll.user32.RegisterHotKey(
-            None,
-            self.hotkey_id,
-            self.current_hotkey_modifier,
-            self.current_hotkey_virtual_key,
+        if not self._register_platform(
+            self.current_hotkey_modifier, self.current_hotkey_virtual_key
         ):
             self._startup_conflicts.append(("main", self.current_hotkey_name))
             self.hotkey_registered = False
@@ -82,6 +90,28 @@ class HotkeyManager(QtCore.QObject):
 
         self.hotkey_registered = True
         return True
+
+    def _register_platform(self, modifier, virtual_key) -> bool:
+        """Register (modifier, virtual_key) with the OS-specific backend."""
+        if self._mac_backend is not None:
+            return self._mac_backend.register(modifier, virtual_key)
+        return bool(
+            ctypes.windll.user32.RegisterHotKey(
+                None, self.hotkey_id, modifier, virtual_key
+            )
+        )
+
+    def _unregister_platform(self) -> None:
+        """Unregister the current hotkey with the OS-specific backend."""
+        if self._mac_backend is not None:
+            self._mac_backend.unregister()
+        else:
+            ctypes.windll.user32.UnregisterHotKey(None, self.hotkey_id)
+
+    def _on_mac_hotkey_pressed(self):
+        """Carbon hotkey fired on the main run loop → ask the app to capture."""
+        logger.debug("[OCR_CHAIN] hotkey Carbon event received")
+        self.triggered.emit()
 
     def resolve_startup_conflicts(self, open_settings_callback):
         """Show a dialog for any hotkey conflicts detected at startup.
@@ -121,7 +151,7 @@ class HotkeyManager(QtCore.QObject):
         Keeps the Atom ID alive for potential re-registration.
         """
         if self.hotkey_registered:
-            ctypes.windll.user32.UnregisterHotKey(None, self.hotkey_id)
+            self._unregister_platform()
             self.hotkey_registered = False
 
     def release_resources(self):
@@ -131,7 +161,9 @@ class HotkeyManager(QtCore.QObject):
         """
         self.unregister_current_hotkey()
 
-        if hasattr(self, "hotkey_id") and self.hotkey_id:
+        if self._mac_backend is not None:
+            self._mac_backend.release()
+        elif hasattr(self, "hotkey_id") and self.hotkey_id:
             ctypes.windll.kernel32.GlobalDeleteAtom(self.hotkey_id)
             self.hotkey_id = 0
 
@@ -147,7 +179,7 @@ class HotkeyManager(QtCore.QObject):
         Returns:
             bool: True if registration succeeds, else False.
         """
-        if ctypes.windll.user32.RegisterHotKey(None, self.hotkey_id, modifier, virtual_key):
+        if self._register_platform(modifier, virtual_key):
             self.hotkey_registered = True
             self.current_hotkey_modifier = modifier
             self.current_hotkey_virtual_key = virtual_key

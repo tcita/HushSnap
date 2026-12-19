@@ -5,10 +5,8 @@ Handles config read/write, path resolution, i18n, and single-instance detection.
 
 import os
 import sys
-import ctypes
 import logging
 import tomllib
-from ctypes import wintypes
 from pathlib import Path
 
 from .constants import (
@@ -33,16 +31,7 @@ from .translations import (
     UI_TEXT,
 )
 
-# Windows API wrappers for the single-instance mutex.
-_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-_create_mutex = _kernel32.CreateMutexW
-_create_mutex.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
-_create_mutex.restype = wintypes.HANDLE
-_close_handle = _kernel32.CloseHandle
-_close_handle.argtypes = (wintypes.HANDLE,)
-_close_handle.restype = wintypes.BOOL
-_ERROR_ALREADY_EXISTS = 183
-_APPMODEL_ERROR_NO_PACKAGE = 15700
+from . import platform as platform_api
 
 logger = logging.getLogger(__name__)
 
@@ -93,34 +82,12 @@ _CONFIG_VERSION = 4
 
 def is_running_as_package() -> bool:
     """Check if the application is running as a packaged MSIX app."""
-    try:
-        length = ctypes.c_uint32(0)
-        # Call once to get required length, will fail with ERROR_INSUFFICIENT_BUFFER if packaged,
-        # or APPMODEL_ERROR_NO_PACKAGE if unpackaged.
-        result = _kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
-        return result != _APPMODEL_ERROR_NO_PACKAGE
-    except (AttributeError, Exception):
-        return False
+    return platform_api.is_running_as_package()
 
 
 def get_current_package_family_name() -> str | None:
     """Get the current package family name if running as packaged app."""
-    try:
-        # Check if the API is supported on this Windows version
-        if not hasattr(_kernel32, "GetCurrentPackageFamilyName"):
-            return None
-        length = ctypes.c_uint32(0)
-        # Call once to get required length
-        _kernel32.GetCurrentPackageFamilyName(ctypes.byref(length), None)
-        if length.value == 0:
-            return None
-        buffer = ctypes.create_unicode_buffer(length.value)
-        result = _kernel32.GetCurrentPackageFamilyName(ctypes.byref(length), buffer)
-        if result == 0:  # ERROR_SUCCESS
-            return buffer.value
-    except Exception as e:
-        logger.warning(f"Failed to query package family name: {e}")
-    return None
+    return platform_api.get_current_package_family_name()
 
 
 def resolve_physical_path(path: Path) -> Path:
@@ -147,40 +114,15 @@ APP_DIR = Path(sys.executable).resolve().parent if _is_frozen else Path(__file__
 def get_user_data_dir():
     """
     Get the user-writable data directory.
-    If running as a packaged MSIX app, returns the package's LocalState directory.
-    Otherwise, returns %LOCALAPPDATA%\\HushSnap (or fallback).
-    
+
+    * Windows MSIX: the package's LocalState directory (removed on uninstall).
+    * Windows unpackaged: %LOCALAPPDATA%\\HushSnap (or hidden-home fallback).
+    * macOS: ~/Library/Application Support/HushSnap.
+
     Returns:
         Path: Path object for the user data directory.
     """
-    family_name = get_current_package_family_name()
-    local_app_data = os.getenv("LOCALAPPDATA")
-    
-    if family_name and local_app_data:
-        # For MSIX, store everything inside the package's LocalState.
-        # This directory is automatically deleted by Windows upon uninstall.
-        path = Path(local_app_data) / "Packages" / family_name / "LocalState"
-    else:
-        folder_name = _get_app_folder_name()
-        if local_app_data:
-            path = Path(local_app_data) / folder_name
-        else:
-            # Fallback: use a hidden folder under home if LOCALAPPDATA is unavailable.
-            path = Path.home() / f".{folder_name.lower()}"
-
-    # Ensure directory exists to avoid subsequent read/write errors.
-    try:
-        path.mkdir(parents=True, exist_ok=True)
-    except Exception as e:
-        # Fallback to system temp directory if creation fails (e.g. permission issues).
-        import tempfile
-        logger.debug(f"Failed to create user data dir at {path}: {e}. Falling back to temp.")
-        path = Path(tempfile.gettempdir()) / "HushSnap"
-        try:
-            path.mkdir(parents=True, exist_ok=True)
-        except Exception as e2:
-            logger.critical(f"Failed to create temp data dir: {e2}")
-    return path
+    return platform_api.get_user_data_dir(_get_app_folder_name())
 
 # Store config in user data directory to avoid install-directory write permission issues.
 CONFIG_PATH = get_user_data_dir() / APP_CONFIG_FILENAME
@@ -387,7 +329,7 @@ def parse_hotkey(hotkey_text):
             modifier_mask |= MOD_CONTROL
         elif normalized_modifier == "shift":
             modifier_mask |= MOD_SHIFT
-        elif normalized_modifier in ("win", "windows"):
+        elif normalized_modifier in ("win", "windows", "cmd", "command", "meta"):
             modifier_mask |= MOD_WIN
         else:
             raise ValueError(f"Unknown modifier: {raw_modifier}")
@@ -397,16 +339,28 @@ def parse_hotkey(hotkey_text):
     if virtual_key is None:
         raise ValueError(f"Unsupported key: {key_token}")
 
-    # Build canonical hotkey display string
-    canonical_modifiers = []
-    if modifier_mask & MOD_CONTROL:
-        canonical_modifiers.append("Ctrl")
-    if modifier_mask & MOD_ALT:
-        canonical_modifiers.append("Alt")
-    if modifier_mask & MOD_SHIFT:
-        canonical_modifiers.append("Shift")
-    if modifier_mask & MOD_WIN:
-        canonical_modifiers.append("Win")
+    # Accept Cmd/Command/Meta as aliases for the "Win" modifier (used on
+    # macOS, where MOD_WIN maps to the Command key).
+    if platform_api.IS_MACOS:
+        canonical_modifiers = []
+        if modifier_mask & MOD_CONTROL:
+            canonical_modifiers.append("Ctrl")
+        if modifier_mask & MOD_ALT:
+            canonical_modifiers.append("Alt")
+        if modifier_mask & MOD_SHIFT:
+            canonical_modifiers.append("Shift")
+        if modifier_mask & MOD_WIN:
+            canonical_modifiers.append("Cmd")
+    else:
+        canonical_modifiers = []
+        if modifier_mask & MOD_CONTROL:
+            canonical_modifiers.append("Ctrl")
+        if modifier_mask & MOD_ALT:
+            canonical_modifiers.append("Alt")
+        if modifier_mask & MOD_SHIFT:
+            canonical_modifiers.append("Shift")
+        if modifier_mask & MOD_WIN:
+            canonical_modifiers.append("Win")
 
     if canonical_modifiers:
         canonical_hotkey = "+".join(canonical_modifiers + [key_token.upper()])
@@ -1031,41 +985,7 @@ def _normalize_ui_language_code(raw_value, allow_auto=False):
 
 def _get_system_ui_language():
     """Get the user's default system UI language code ('zh', 'zh-TW', 'ja', or 'en')."""
-    try:
-        # GetUserDefaultUILanguage returns the LCID (Language Identifier)
-        lcid = ctypes.windll.kernel32.GetUserDefaultUILanguage()
-        primary_lang = lcid & 0x3ff  # Primary language ID is the lower 10 bits
-        sub_lang = (lcid >> 10) & 0x3f
-        if primary_lang == 0x04:  # LANG_CHINESE
-            if sub_lang == 0x01:  # SUBLANG_CHINESE_TRADITIONAL (zh-TW)
-                return UI_LANG_ZH_TW
-            return UI_LANG_ZH
-        if primary_lang == 0x11:  # LANG_JAPANESE
-            return UI_LANG_JA
-        # English and anything else we don't explicitly handle — the Win32
-        # API is the authoritative source; don't fall through to the
-        # unreliable locale.getdefaultlocale() codepath which can return
-        # a mismatched locale on systems with East-Asian language packs.
-        return UI_LANG_EN
-    except Exception as e:
-        logger.debug(f"Failed to get system UI language via GetUserDefaultUILanguage: {e}")
-
-    # Fallback to locale or environment variables
-    try:
-        import locale
-        lang, _ = locale.getdefaultlocale()
-        if lang:
-            lang = lang.lower()
-            if lang in ("zh-tw", "zh-hk", "zh-mo", "zh-hant") or "taiwan" in lang:
-                return UI_LANG_ZH_TW
-            if "zh" in lang or "chinese" in lang:
-                return UI_LANG_ZH
-            if "ja" in lang or "japanese" in lang or "japan" in lang:
-                return UI_LANG_JA
-    except Exception as e:
-        logger.debug(f"Failed to get system language via locale: {e}")
-        
-    return UI_LANG_EN
+    return platform_api.get_system_ui_language()
 
 
 def resolve_ui_lang(config_path):
@@ -1100,48 +1020,34 @@ def ui_text(lang, key, **kwargs):
     """
     lang_table = UI_TEXT.get(lang, UI_TEXT[UI_LANG_EN])
     text_template = lang_table.get(key, UI_TEXT[UI_LANG_EN].get(key, key))
-    return text_template.format(**kwargs)
+    text = text_template.format(**kwargs)
+    if platform_api.IS_MACOS:
+        # Shared translation packs are written with Windows modifier names.
+        text = text.replace("Ctrl+", "Cmd+").replace("Ctrl + ", "Cmd + ")
+    return text
 
 
 def is_already_running():
     """
-    Create a named mutex to ensure single-instance execution.
+    Acquire the single-instance lock.
 
-    Windows behavior:
-    - If the mutex does not exist, CreateMutex creates it and GetLastError() == 0.
-    - If the mutex already exists, CreateMutex still returns a handle but
-      GetLastError() == ERROR_ALREADY_EXISTS, meaning another instance is running.
+    Windows: named mutex via CreateMutexW (handle returned for the first
+    instance, None if another instance already owns it).
+    macOS: exclusive flock on a lock file in the user data directory (open
+    file object returned, or None if already locked).
 
     Returns:
-        handle: Unique mutex handle if this is the first instance.
-        None:   If another instance is already running.
+        Handle for the first instance, or None if another instance is running.
     """
-    mutex_name = get_mutex_name()
-    handle = _create_mutex(
-    None,          
-    False,         # bInitialOwner: Create the mutex object only, without acquiring the lock.
-                   # (We need the "Mutex" resource, not immediate "Lock" ownership.)
-    mutex_name     
-)
-    if not handle:
-        return None
-
-    if ctypes.get_last_error() == _ERROR_ALREADY_EXISTS:
-    # The mutex already exists, which means another instance of the program is running.
-    # CreateMutex() still returns a valid handle to the existing mutex, but we should not
-    # use it in a single-instance check. We only needed to detect the condition.
-    
-    # Close the handle to avoid leaking system resources.
-        _close_handle(handle)
-        return None
-
-    return handle
+    if platform_api.IS_WINDOWS:
+        return platform_api.acquire_instance_lock(get_mutex_name())
+    lock_path = get_user_data_dir() / ".instance.lock"
+    return platform_api.acquire_instance_lock(str(lock_path))
 
 
 def release_instance_lock(handle):
     """
-    Release the single-instance mutex handle.
+    Release the single-instance lock.
     Used during application restart to ensure the new process can start.
     """
-    if handle:
-        _close_handle(handle)
+    platform_api.release_instance_lock(handle)

@@ -137,6 +137,7 @@ from PyQt6 import QtCore, QtGui
 
 from .models import OcrBox, OcrLine, OcrRecognition, OcrWord
 from .preprocess import OcrPreprocessResult
+from .. import platform as platform_api
 from ..system.memory_utils import get_working_set_mb, fmt_memory, trim_working_set
 
 logger = logging.getLogger(__name__)
@@ -1276,6 +1277,11 @@ def _trim_working_set():
     additional benefit: SetProcessWorkingSetSize(-1, -1) already
     swaps out every page regardless of Python GC state.
     """
+    if not platform_api.IS_WINDOWS:
+        # macOS has no working-set trim API; the controller also skips
+        # scheduling this timer on non-Windows platforms.
+        return
+
     # Guard against trimming while a recognition request is actively running
     # in another thread. Trimming during active inference causes heavy paging
     # lag (thrashing) as the OS swaps model data back into RAM immediately.

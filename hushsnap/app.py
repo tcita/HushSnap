@@ -41,6 +41,7 @@ from .constants import CAPTURE_DEBUG_LOG_FILENAME
 from .logging_config import setup_logging
 from .startup_profiler import StartupProfiler
 from . import wer
+from . import platform as platform_api
 
 # Module-level state set during Application.run() so exception_hook can access
 # them.  exception_hook is installed via sys.excepthook before __init__ completes,
@@ -140,11 +141,7 @@ def _open_log_file(log_path):
     """Open the log file with the OS default text editor so the user can
     inspect it and copy the relevant portion for feedback.  More reliable
     than clipboard manipulation during a crash state."""
-    if sys.platform == "win32":
-        os.startfile(log_path)
-    else:
-        import subprocess as _sp
-        _sp.Popen(["xdg-open", str(log_path)])
+    platform_api.open_path(log_path)
 
 
 class Application(QtCore.QObject):
@@ -213,12 +210,10 @@ class Application(QtCore.QObject):
         if not self.instance_lock:
             self.logger.warning("HushSnap is already running. Exiting launch.")
             try:
-                ctypes.windll.user32.MessageBoxW(
-                    0,
-                    "HushSnap is already running.\n\n"
-                    "Check the system tray or close the other instance before launching again.",
+                platform_api.show_already_running_message(
                     "HushSnap",
-                    0x00002000,  # MB_OK | MB_TOPMOST (no icon → no sound)
+                    "HushSnap is already running.\n\n"
+                    "Check the menu bar / system tray or close the other instance before launching again.",
                 )
             except Exception:
                 pass
@@ -228,6 +223,10 @@ class Application(QtCore.QObject):
         self._init_qt_app()
         self._init_logic_controllers()
         self._init_ui_shell()
+
+        # --- Platform permission gate (macOS Screen Recording) ---
+        if not self._check_screen_recording_permission():
+            return 0
 
         # --- Final Polish ---
         self.startup_profiler.log_summary()
@@ -247,6 +246,60 @@ class Application(QtCore.QObject):
     def translate(self, key, **kwargs):
         """App-wide translation helper."""
         return ui_text(self.ui_language, key, **kwargs)
+
+    def _check_screen_recording_permission(self) -> bool:
+        """macOS: make sure Screen Recording is granted before any capture.
+
+        Without the grant, ``QScreen.grabWindow`` returns a uniform privacy
+        placeholder image (not null), so every screenshot would silently be
+        blank.  Preflight first; if missing, ask the OS to prompt and — if
+        still missing — explain how to enable it and require a relaunch
+        (macOS only re-reads the grant for a fresh process).
+        """
+        if not platform_api.IS_MACOS:
+            return True
+        try:
+            if platform_api.screen_capture_permitted():
+                return True
+            platform_api.request_screen_capture_access()
+            if platform_api.screen_capture_permitted():
+                return True
+        except Exception:
+            self.logger.exception("Screen Recording permission check failed")
+            return True
+
+        box = QtWidgets.QMessageBox()
+        box.setIcon(QtWidgets.QMessageBox.Icon.Warning)
+        box.setWindowTitle("HushSnap")
+        box.setText(self.translate("screen_recording_needed_title"))
+        box.setInformativeText(self.translate("screen_recording_needed_body"))
+        open_btn = box.addButton(
+            self.translate("screen_recording_open_settings"),
+            QtWidgets.QMessageBox.ButtonRole.AcceptRole,
+        )
+        box.addButton(
+            self.translate("screen_recording_quit"),
+            QtWidgets.QMessageBox.ButtonRole.RejectRole,
+        )
+        box.exec()
+        if box.clickedButton() is open_btn:
+            try:
+                import subprocess
+                subprocess.Popen([
+                    "open",
+                    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+                ])
+            except Exception:
+                self.logger.exception("Failed to open Screen Recording settings")
+        return False
+
+    def _trigger_capture_from_hotkey(self):
+        """macOS Carbon hotkey fired: grab screens immediately, then open the overlay."""
+        from .dpi import grab_all_screens
+        screens_and_pixmaps = grab_all_screens()
+        if screens_and_pixmaps:
+            self.logger.debug("[OCR_CHAIN] hotkey grabbed %d screens", len(screens_and_pixmaps))
+            self.capture_session.request_capture(screens_and_pixmaps)
 
     def _show_startup_ready_toast(self):
         """One-time startup "ready" toast, shown on first launch after install."""
@@ -327,14 +380,18 @@ class Application(QtCore.QObject):
         # can never deliver a Qt event to a UI object that is being destroyed.
         self.qt_app.aboutToQuit.connect(self.ocr_controller.shutdown)
 
-        # 4. Native Event Filter (Hotkey hook)
-        from .hotkey import HotkeyFilter
-        self.native_hotkey_filter = HotkeyFilter(
-            on_trigger=self.capture_session.request_capture,
-            on_taskbar_created=self._handle_taskbar_created,
-        )
-        self.native_hotkey_filter.hotkey_id = self.hotkey_manager.hotkey_id
-        self.qt_app.installNativeEventFilter(self.native_hotkey_filter)
+        # 4. Native Event Filter (Hotkey hook) — Windows only. On macOS the
+        #    Carbon hotkey backend in HotkeyManager delivers `triggered`.
+        if platform_api.IS_WINDOWS:
+            from .hotkey import HotkeyFilter
+            self.native_hotkey_filter = HotkeyFilter(
+                on_trigger=self.capture_session.request_capture,
+                on_taskbar_created=self._handle_taskbar_created,
+            )
+            self.native_hotkey_filter.hotkey_id = self.hotkey_manager.hotkey_id
+            self.qt_app.installNativeEventFilter(self.native_hotkey_filter)
+        else:
+            self.hotkey_manager.triggered.connect(self._trigger_capture_from_hotkey)
 
         # 5. UI Wiring (Thumbnail & Pinned Image)
         thumbnail_manager.clicked.connect(self._handle_thumbnail_clicked)
@@ -532,7 +589,7 @@ class Application(QtCore.QObject):
             ms = int(time.time() * 1000) % 1000
             file_path = tmp_dir / f"HushSnap_view_{timestamp}_{ms:03d}.png"
             pil_img.save(file_path)
-            os.startfile(str(file_path))
+            platform_api.open_path(file_path)
         except Exception:
             self.logger.exception("Failed to open image in default viewer")
 
@@ -571,7 +628,7 @@ class Application(QtCore.QObject):
     def _open_config_dir(self):
         try:
             resolved = resolve_physical_path(self.config_path.parent)
-            os.startfile(resolved)
+            platform_api.open_path(resolved)
         except Exception:
             self.logger.exception("Failed to open config dir")
             QtWidgets.QMessageBox.warning(
@@ -592,11 +649,27 @@ def _restart_app(app, instance_lock):
     logger.info("Application is restarting.")
 
     executable = sys.executable
-    args = sys.argv[:]
+    if getattr(sys, "frozen", False):
+        args = sys.argv[1:]
+    else:
+        args = sys.argv
     
     from .config import release_instance_lock
     release_instance_lock(instance_lock)
-    
+
+    if platform_api.IS_MACOS and getattr(sys, "frozen", False):
+        # Re-open the .app through LaunchServices so macOS launches it as a
+        # proper bundled app (direct exec'ing the inner Mach-O from an exiting
+        # process can confuse launch attribution/activation).
+        bundle = next(
+            (p for p in Path(sys.executable).resolve().parents if p.suffix == ".app"),
+            None,
+        )
+        if bundle is not None:
+            app.quit()
+            subprocess.Popen(["/usr/bin/open", "-n", "-a", str(bundle)])
+            sys.exit(0)
+
     app.quit()
     subprocess.Popen([executable] + args)
     sys.exit(0)

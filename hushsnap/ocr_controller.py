@@ -12,6 +12,7 @@ from .constants import (
 from .ocr import OcrRequest, OcrService
 
 from .signal_bridge import SignalBridge, _LoadFinishedEvent
+from . import platform as platform_api
 from .system.memory_utils import get_working_set_mb, fmt_memory
 from .ui.ocr_popup import OcrPopup
 from .ui.thumbnail import thumbnail_manager
@@ -67,6 +68,15 @@ class OcrController:
         if load:
             logging.debug("[OcrController] Scheduling background load on event loop start...")
             QtCore.QTimer.singleShot(0, self._background_load)
+
+    def _start_trim_timer(self):
+        """Schedule the post-OCR working-set trim on Windows only.
+
+        macOS has no working-set trim API (measured no-op), so avoid a
+        pointless timer wakeup there.
+        """
+        if platform_api.IS_WINDOWS:
+            self._trim_timer.start(0)
 
     def _detach_if_pinned(self):
         """If the active popup is pinned and contains content/is visible, move it to _pinned_popups
@@ -141,7 +151,7 @@ class OcrController:
         the result is also routed to the popup so the user sees the text
         without a second OCR run.
         """
-        self._trim_timer.start(0)
+        self._start_trim_timer()
         self._auto_ocr_in_flight = False
 
         text = response.text or ""
@@ -159,7 +169,7 @@ class OcrController:
             self.start_request(pending)
 
     def _trim_current_engine(self):
-        if self._expecting_ocr_result:
+        if not platform_api.IS_WINDOWS or self._expecting_ocr_result:
             return
         from .ocr.engine import trim_engine
         try:
@@ -217,7 +227,7 @@ class OcrController:
         was called.  _pending_target is set on the main thread by
         start_request and read here on the main thread (via QueuedConnection),
         so there is no cross-thread QObject pointer in flight."""
-        self._trim_timer.start(0)
+        self._start_trim_timer()
 
         target = self._pending_target
         self._pending_target = None
@@ -372,4 +382,4 @@ class OcrController:
     def _schedule_post_load_trim(self):
         if self._expecting_ocr_result:
             return
-        self._trim_timer.start(0)
+        self._start_trim_timer()

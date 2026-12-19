@@ -3,6 +3,12 @@
 Provides a single, cached implementation of ``get_working_set_mb()`` so that
 every memory-management checkpoint in the codebase reports consistent numbers
 without re-declaring ctypes signatures on every call.
+
+Windows uses Win32 working-set APIs (including ``SetProcessWorkingSetSize``
+for the post-OCR idle trim).  macOS uses psutil only for RSS/fault/fd
+diagnostics; it deliberately has no trim step (``malloc_zone_pressure_relief``
+was measured to be a no-op on macOS 27 and active ONNX buffers are managed by
+the OS memory subsystem).
 """
 
 from __future__ import annotations
@@ -23,6 +29,18 @@ _SSIZE_T = ctypes.c_ssize_t
 # Cached function pointers
 _GET_PROCESS_MEMORY_INFO = None
 _SET_PROCESS_WORKING_SET_SIZE = None
+
+# macOS diagnostics helpers (lazy; psutil is already a runtime dependency)
+_MAC_PROC = None
+_MAC_PEAK_RSS_MB = 0.0
+
+
+def _mac_process():
+    global _MAC_PROC
+    if _MAC_PROC is None:
+        import psutil
+        _MAC_PROC = psutil.Process()
+    return _MAC_PROC
 
 
 class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
@@ -83,7 +101,12 @@ def _init() -> ctypes.c_void_p | None:
 
 
 def trim_working_set() -> bool:
-    """Aggressively trim the process working set. Returns True on success.
+    """Trim the process working set on Windows.
+
+    Windows: ``SetProcessWorkingSetSize(-1, -1)`` moves working-set pages to
+    the standby list.  macOS: intentionally unsupported (returns False);
+    ``malloc_zone_pressure_relief`` was tested and did not reclaim the active
+    ONNX buffers, so macOS relies on OS memory management instead.
 
     Safe to call from any thread; uses internal locks to ensure Win32 APIs
     are initialized correctly.
@@ -103,6 +126,13 @@ def trim_working_set() -> bool:
 
 def get_working_set_mb() -> float:
     """Return the current process WorkingSetSize in MiB, or -1.0 on failure."""
+    if sys.platform == "darwin":
+        try:
+            return _mac_process().memory_info().rss / (1024.0 * 1024.0)
+        except Exception:
+            logger.debug("get_working_set_mb (macOS) failed", exc_info=True)
+            return -1.0
+
     handle = _init()
     if handle is None or _GET_PROCESS_MEMORY_INFO is None:
         return -1.0
@@ -123,6 +153,26 @@ def get_memory_stats() -> dict[str, float]:
     Keys: working_set_mb, peak_working_set_mb, pagefile_mb, peak_pagefile_mb.
     All values are -1.0 on failure / unsupported platform.
     """
+    if sys.platform == "darwin":
+        global _MAC_PEAK_RSS_MB
+        try:
+            rss_mb = _mac_process().memory_info().rss / (1024.0 * 1024.0)
+            _MAC_PEAK_RSS_MB = max(_MAC_PEAK_RSS_MB, rss_mb)
+            return {
+                "working_set_mb": rss_mb,
+                "peak_working_set_mb": _MAC_PEAK_RSS_MB,
+                "pagefile_mb": -1.0,
+                "peak_pagefile_mb": -1.0,
+            }
+        except Exception:
+            logger.debug("get_memory_stats (macOS) failed", exc_info=True)
+            return {
+                "working_set_mb": -1.0,
+                "peak_working_set_mb": -1.0,
+                "pagefile_mb": -1.0,
+                "peak_pagefile_mb": -1.0,
+            }
+
     handle = _init()
     if handle is None or _GET_PROCESS_MEMORY_INFO is None:
         return {
@@ -159,6 +209,14 @@ def get_page_fault_count() -> int:
     vs warm (cached) state.  Hard faults cause disk reads; soft faults merely
     update page-table entries for already-resident pages.
     """
+    if sys.platform == "darwin":
+        try:
+            mi = _mac_process().memory_info()
+            return int(getattr(mi, "pfaults", -1))
+        except Exception:
+            logger.debug("get_page_fault_count (macOS) failed", exc_info=True)
+            return -1
+
     handle = _init()
     if handle is None or _GET_PROCESS_MEMORY_INFO is None:
         return -1
@@ -182,6 +240,13 @@ def get_handle_count() -> int:
     Useful as a leak detector: a monotonically increasing handle count across
     OCR iterations suggests file / thread / GDI objects are not being closed.
     """
+    if sys.platform == "darwin":
+        try:
+            return int(_mac_process().num_fds())
+        except Exception:
+            logger.debug("get_handle_count (macOS) failed", exc_info=True)
+            return -1
+
     global _HANDLE_COUNT_FN
     handle = _init()
     if handle is None:

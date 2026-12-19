@@ -7,9 +7,12 @@ import logging
 import os
 import sys
 import ctypes
-import winreg
 from pathlib import Path
 from ..config import get_startup_reg_name
+from .. import platform as platform_api
+
+if sys.platform == "win32":
+    import winreg
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +46,10 @@ async def get_startup_state() -> bool:
     """
     Get the current "Launch at startup" state.
     """
+    if platform_api.IS_MACOS:
+        result = platform_api.startup_is_enabled()
+        logger.info("startup: get_startup_state() macOS LaunchAgent result=%s", result)
+        return result
     if is_running_as_package():
         try:
             import winrt.windows.applicationmodel as appmodel
@@ -77,6 +84,10 @@ async def set_startup_state(enable: bool) -> bool:
     """
     Enable or disable "Launch at startup".
     """
+    if platform_api.IS_MACOS:
+        result = platform_api.startup_set_enabled(enable)
+        logger.info("startup: set_startup_state(enable=%s) macOS LaunchAgent result=%s", enable, result)
+        return result
     if is_running_as_package():
         try:
             import winrt.windows.applicationmodel as appmodel

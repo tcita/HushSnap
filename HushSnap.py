@@ -1,6 +1,23 @@
 """Application entry point: launch the main app."""
 
 import os
+import sys
+
+# The repository root ships a Windows-only cv2/ package (cv2.pyd) used by the
+# Windows build.  On macOS dev runs Python would resolve `import cv2` to that
+# directory (no loadable extension) and shadow the pip opencv-python wheel.
+# Move the repo root to the end of sys.path so site-packages wins for cv2 while
+# `hushsnap` still resolves from the repo.  (Frozen macOS .app bundles collect
+# the pip cv2 extension via HushSnap_mac.spec and skip this — Windows is
+# untouched.)
+if sys.platform == "darwin" and not getattr(sys, "frozen", False):
+    _repo_root = os.path.dirname(os.path.abspath(__file__))
+    sys.path[:] = [
+        p for p in sys.path
+        if os.path.abspath(p or os.getcwd()) != _repo_root
+    ]
+    sys.path.append(_repo_root)
+
 # OpenBLAS pre-allocates ~32 MB of virtual memory per thread. At the
 # default MAX_THREADS=24 that is ~768 MB committed but mostly untouched.
 # OCR workloads do array conversion only, not BLAS compute, so a single
