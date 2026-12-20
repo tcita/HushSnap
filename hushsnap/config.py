@@ -319,11 +319,11 @@ def parse_hotkey(hotkey_text):
         modifier_tokens = hotkey_parts[:-1]
         key_token = hotkey_parts[-1]
 
-    # Parse modifiers (Ctrl, Alt, Shift, Win)
+    # Parse modifiers (Ctrl, Alt/Option, Shift, Win/Cmd)
     modifier_mask = 0
     for raw_modifier in modifier_tokens:
         normalized_modifier = raw_modifier.lower()
-        if normalized_modifier == "alt":
+        if normalized_modifier in ("alt", "option", "opt"):
             modifier_mask |= MOD_ALT
         elif normalized_modifier in ("ctrl", "control"):
             modifier_mask |= MOD_CONTROL
@@ -339,14 +339,15 @@ def parse_hotkey(hotkey_text):
     if virtual_key is None:
         raise ValueError(f"Unsupported key: {key_token}")
 
-    # Accept Cmd/Command/Meta as aliases for the "Win" modifier (used on
-    # macOS, where MOD_WIN maps to the Command key).
+    # On macOS use the native key labels in canonical/display text:
+    # MOD_WIN is Command, MOD_ALT is Option.  Cmd/Command/Meta and Option/Opt
+    # remain accepted aliases in the parser for cross-platform configs.
     if platform_api.IS_MACOS:
         canonical_modifiers = []
         if modifier_mask & MOD_CONTROL:
             canonical_modifiers.append("Ctrl")
         if modifier_mask & MOD_ALT:
-            canonical_modifiers.append("Alt")
+            canonical_modifiers.append("Option")
         if modifier_mask & MOD_SHIFT:
             canonical_modifiers.append("Shift")
         if modifier_mask & MOD_WIN:
@@ -1023,7 +1024,12 @@ def ui_text(lang, key, **kwargs):
     text = text_template.format(**kwargs)
     if platform_api.IS_MACOS:
         # Shared translation packs are written with Windows modifier names.
-        text = text.replace("Ctrl+", "Cmd+").replace("Ctrl + ", "Cmd + ")
+        text = (
+            text.replace("Ctrl+", "Cmd+")
+            .replace("Ctrl + ", "Cmd + ")
+            .replace("Alt+", "Option+")
+            .replace("Alt + ", "Option + ")
+        )
     return text
 
 

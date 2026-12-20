@@ -898,7 +898,7 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
             if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
                 modifier_tokens.append("Cmd")
             if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
-                modifier_tokens.append("Alt")
+                modifier_tokens.append("Option")
             if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
                 modifier_tokens.append("Shift")
             if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:

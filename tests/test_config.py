@@ -26,6 +26,10 @@ from hushsnap.config import (
     get_onboarding_toast_shown,
 )
 from hushsnap.constants import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN
+from hushsnap import platform as platform_api
+
+ALT_NAME = "Option" if platform_api.IS_MACOS else "Alt"
+
 
 def test_parse_hotkey_valid():
     """Test parsing of various valid hotkey string formats."""
@@ -33,7 +37,7 @@ def test_parse_hotkey_valid():
     mask, vk, canonical = parse_hotkey("Alt+Q")
     assert mask == MOD_ALT
     assert vk == ord('Q')
-    assert canonical == "Alt+Q"
+    assert canonical == f"{ALT_NAME}+Q"
 
     # Test complex hotkey
     mask, vk, canonical = parse_hotkey("Ctrl+Shift+A")
@@ -51,7 +55,13 @@ def test_parse_hotkey_valid():
     mask, vk, canonical = parse_hotkey(" ctrl + alt + s ")
     assert mask == (MOD_CONTROL | MOD_ALT)
     assert vk == ord('S')
-    assert canonical == "Ctrl+Alt+S"
+    assert canonical == f"Ctrl+{ALT_NAME}+S"
+
+    # Option/Opt aliases map to MOD_ALT and normalize to the platform label
+    mask, vk, canonical = parse_hotkey("Option+Q")
+    assert mask == MOD_ALT
+    assert vk == ord('Q')
+    assert canonical == f"{ALT_NAME}+Q"
 
 def test_parse_hotkey_invalid():
     """Test that invalid hotkey strings raise appropriate errors."""
@@ -81,9 +91,9 @@ def test_ui_text():
     assert ui_text("en", "error") == "Error"
     assert ui_text("zh", "error") == "错误"
     
-    # Test formatting
-    assert ui_text("en", "hotkey_enabled", hotkey="Alt+Q") == "Enabled Alt+Q"
-    assert ui_text("zh", "hotkey_enabled", hotkey="Alt+Q") == "已启用 Alt+Q"
+    # Test formatting (Windows modifier names are localized to native labels on macOS)
+    assert ui_text("en", "hotkey_enabled", hotkey="Alt+Q") == f"Enabled {ALT_NAME}+Q"
+    assert ui_text("zh", "hotkey_enabled", hotkey="Alt+Q") == f"已启用 {ALT_NAME}+Q"
 
     # Test fallback to English
     assert ui_text("unknown", "error") == "Error"
