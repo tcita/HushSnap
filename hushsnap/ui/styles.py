@@ -461,6 +461,64 @@ def is_dark_appearance() -> bool:
     return False
 
 
+def trim_mac_combo_popup_margins(combo) -> int:
+    """Remove the vertical blank bands Qt adds around QComboBox popups on macOS.
+
+    ``QComboBoxPrivateContainer`` inserts spacer items above and below the
+    item view sized by ``QStyle::PM_MenuVMargin`` (typically 4–6 px on macOS).
+    With our opaque styled dropdown those spacers show up as white strips at
+    the top and bottom of the popup.  Remove them and shrink the popup so the
+    list sits flush against the popup border.  No-op on other platforms.
+
+    Returns the number of pixels removed vertically.
+    """
+    import sys
+    if sys.platform != "darwin":
+        return 0
+    view = combo.view()
+    popup = view.window() if view is not None else None
+    if popup is None:
+        return 0
+    layout = popup.layout()
+    if layout is None:
+        return 0
+
+    removed = 0
+    for i in range(layout.count() - 1, -1, -1):
+        item = layout.itemAt(i)
+        spacer = item.spacerItem()
+        if spacer is None:
+            continue
+        hint = spacer.sizeHint()
+        if hint.width() == 0 and hint.height() > 0:
+            removed += hint.height()
+            layout.removeItem(item)
+
+    if removed > 0:
+        layout.invalidate()
+        layout.activate()
+        # The container re-applies its margin-based popup height on every
+        # show even after its spacer items are gone; remember the trim so
+        # subsequent opens shrink by the same amount again.
+        combo._mac_combo_margin_trim = removed
+    else:
+        removed = getattr(combo, "_mac_combo_margin_trim", 0)
+    if removed <= 0:
+        return 0
+
+    old_rect = popup.geometry()
+    combo_top = combo.mapToGlobal(QtCore.QPoint(0, 0)).y()
+    opened_above = old_rect.y() < combo_top
+    new_y = old_rect.y() + (removed if opened_above else 0)
+    popup.setGeometry(
+        old_rect.x(),
+        new_y,
+        old_rect.width(),
+        max(1, old_rect.height() - removed),
+    )
+    return removed
+
+
 def round_window_corners_via_dwm(widget) -> bool:
     """Ask DWM to round *widget*'s corners (Windows 11).
 

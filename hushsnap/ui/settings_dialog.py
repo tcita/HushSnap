@@ -117,6 +117,8 @@ class SleekComboBox(QtWidgets.QComboBox):
             from .styles import round_window_corners_via_dwm
             round_window_corners_via_dwm(popup)
         super().showPopup()
+        from .styles import trim_mac_combo_popup_margins
+        trim_mac_combo_popup_margins(self)
 
     def wheelEvent(self, event):
         # Swallow the wheel so hovering a combo and scrolling moves the

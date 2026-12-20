@@ -2,7 +2,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from ..constants import (
     _SWATCH_COLORS, _SWATCH_COLS, _SWATCH_SIZE, _SWATCH_PAD, _SWATCH_GAP
 )
-from ...styles import BRAND_GREEN
+from ...styles import BRAND_GREEN, trim_mac_combo_popup_margins
 from .... import platform as platform_api
 
 
@@ -69,6 +69,8 @@ class _CuratedFontComboBox(QtWidgets.QComboBox):
                 QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True
             )
         super().showPopup()
+        trim_mac_combo_popup_margins(self)
+
 
 class _ColorButton(QtWidgets.QWidget):
     """Custom circular color selection button."""
