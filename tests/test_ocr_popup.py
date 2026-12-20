@@ -114,6 +114,32 @@ def test_ocr_popup_updates_copy_button_text_on_show(qapp):
     assert popup.copy_btn.toolTip() == "Copy"
 
 
+def test_macos_app_deactivation_hides_unpinned_popup(qapp, monkeypatch):
+    """On macOS a Tool panel can keep isActiveWindow()==True when another app
+    becomes frontmost; the application state change must still hide it."""
+    from hushsnap import platform as platform_api
+
+    monkeypatch.setattr(platform_api, "IS_MACOS", True)
+    popup = OcrPopup(_translate)
+    popup.show_text("hello")
+    qapp.processEvents()
+    assert popup.isVisible()
+
+    popup._on_application_state_changed(
+        QtCore.Qt.ApplicationState.ApplicationInactive
+    )
+    assert not popup.isVisible()
+
+    popup.set_pinned(True)
+    popup.show_text("pinned")
+    qapp.processEvents()
+    popup._on_application_state_changed(
+        QtCore.Qt.ApplicationState.ApplicationInactive
+    )
+    assert popup.isVisible()
+    popup.close()
+
+
 def test_ocr_popup_edge_detection(qapp):
     """Test that the popup correctly identifies resize edges."""
     popup = OcrPopup(_translate)

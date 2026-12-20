@@ -180,6 +180,15 @@ class OcrPopup(QtWidgets.QWidget):
             self.setAttribute(
                 QtCore.Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True
             )
+            # On macOS an accessory app's Tool panel can keep reporting
+            # isActiveWindow()==True after another app is activated, so
+            # ActivationChange alone does not hide it.  Watch the application
+            # activation state as well (matches Windows focus-loss hide).
+            app = QtWidgets.QApplication.instance()
+            if app is not None:
+                app.applicationStateChanged.connect(
+                    self._on_application_state_changed
+                )
         self.setMouseTracking(True)
 
         self._app_icon = QtGui.QIcon(str(get_resource_dir() / APP_ICON_FILENAME))
@@ -1342,6 +1351,14 @@ class OcrPopup(QtWidgets.QWidget):
         if self.isVisible():
             platform_api.set_window_topmost(self, bool(self._pinned))
             platform_api.set_window_shadow(self, False)
+
+    def _on_application_state_changed(self, state):
+        if (
+            platform_api.IS_MACOS
+            and not self._pinned
+            and state != QtCore.Qt.ApplicationState.ApplicationActive
+        ):
+            self.hide()
 
     def changeEvent(self, event):
         if (
