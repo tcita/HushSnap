@@ -169,28 +169,13 @@ cp -R dist/HushSnap.app /Applications/
 open -a /Applications/HushSnap.app
 ```
 
+macOS 的打包格式说明：macOS **没有 MSIX**（MSIX 是 Windows 专有格式）。PyInstaller 使用 `HushSnap_mac.spec` 生成标准的 `HushSnap.app` 应用包：`Contents/MacOS/HushSnap`（Mach-O 主程序）、`Contents/Frameworks`（Python 运行时、PyQt6、onnxruntime 和 macOS pip 版 `cv2` 扩展）、`Contents/Resources`（图标与 RapidOCR 模型）以及 `Contents/Info.plist`（`LSUIElement=true`，不显示 Dock 图标）。随后 `scripts/build/build_mac.sh` 会用带稳定 bundle-id 要求的 ad-hoc 签名给应用签名。安装就是把 `.app` 复制进 `/Applications`；没有安装包、pkg/dmg、后台服务或商店凭证。卸载时退出 HushSnap 后删除 `/Applications/HushSnap.app`（可选删除 `~/Library/Application Support/HushSnap`）即可。
+
 首次启动需要在「系统设置 → 隐私与安全性 → 屏幕录制」中允许 **HushSnap**，然后退出并重新打开。构建为本机 ad-hoc 签名、未公证；如果移动应用或替换为其他签名的构建，系统可能要求重新授权。正式数据目录为 `~/Library/Application Support/HushSnap`（开发运行使用 `HushSnap_Dev`）；默认快捷键是 `Option+Q`（配置中写作 `Alt+Q`）；开机启动会写入 `~/Library/LaunchAgents/com.hushsnap.app.plist`。菜单栏图标较多时可能收进 `<<` 溢出区。测试命令：`.venv/bin/python -m pytest tests/ -q`。
 
-## 构建 MSIX（Windows 主线）
+## Windows 主线构建（MSIX）
 
-前置条件：Windows 10/11 SDK（提供 `makeappx.exe` 与 `signtool.exe`）、[`uv`](https://docs.astral.sh/uv/) 在 PATH，以及 Python 3.13（64 位）。在项目根目录以命令行运行：
-
-```powershell
-build_msix.bat              # 构建未签名 MSIX → dist-installer\HushSnap.msix
-sign_for_local_test.bat     # 自签名 → dist-installer-test\HushSnap_Test_Signed.msix
-```
-
-`build_msix.bat` 会先运行完整单元测试，失败即中止；版本号默认从当前 git tag 解析，因此 HEAD 需指向某个 tag（例如 `v0.3.0`）。tag 约定：正式发布只写三段 `vX.Y.Z`；带第四位的（如 `v1.6.4.1`）仅用于本地构建测试，不发布。只想本地试构建、不想打 tag 时：
-
-```powershell
-build_msix.bat -Version 0.0.0
-```
-
-`-SkipTests` 只跳过测试，其余校验照常；完整参数见 `installer/build_msix.ps1` 顶部的 `param` 块。
-
-签名前必须先完成上面的构建（脚本读取 `dist-installer\HushSnap.msix`）。`sign_for_local_test.bat` **需以管理员身份运行**：它会复用或创建一张与包 Publisher 匹配的自签名证书，加入本机的「受信任的根证书颁发机构」与「受信任的人」，再用 `signtool` 签名。完成后**双击 `dist-installer-test\HushSnap_Test_Signed.msix` 即可安装**。
-
-要生成某个历史版本的本地安装包，先 `git checkout vX.Y.Z`，再依次运行上面两个脚本即可。
+MSIX 打包仅适用于 Windows（`build_msix.bat`、`sign_for_local_test.bat`、`installer/`）。本 macOS 实验分支不构建也不分发 MSIX 包；完整 Windows 构建说明请看 `master` 分支。
 
 ---
 

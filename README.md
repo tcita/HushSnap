@@ -171,28 +171,13 @@ cp -R dist/HushSnap.app /Applications/
 open -a /Applications/HushSnap.app
 ```
 
+How the macOS package works: macOS has **no MSIX** (that is Windows-only). PyInstaller builds `HushSnap_mac.spec` into a standard self-contained `HushSnap.app` bundle: `Contents/MacOS/HushSnap` (Mach-O executable), `Contents/Frameworks` (Python runtime, PyQt6, onnxruntime and the macOS pip `cv2` extension), `Contents/Resources` (icons and RapidOCR models) and `Contents/Info.plist` (`LSUIElement=true` so there is no Dock icon). `scripts/build/build_mac.sh` then signs the bundle ad-hoc with a stable bundle-id requirement. Installing is just copying the `.app` into `/Applications`; there is no installer package, pkg/dmg, background service, or App Store receipt. To uninstall, quit HushSnap and delete `/Applications/HushSnap.app` (and optionally `~/Library/Application Support/HushSnap`).
+
 First launch requires granting **Screen Recording** in System Settings → Privacy & Security → Screen Recording, then quitting and relaunching HushSnap. The build is ad-hoc signed (not notarized); if you move the app or replace it with a differently signed build, macOS may ask for permission again. Release data lives in `~/Library/Application Support/HushSnap` (dev runs use `HushSnap_Dev`). The default hotkey is `Option+Q` (stored as `Alt+Q` in config); Launch at Startup writes `~/Library/LaunchAgents/com.hushsnap.app.plist`. If the menu bar is crowded, the icon may move into the `<<` overflow area. Tests: `.venv/bin/python -m pytest tests/ -q`.
 
-## Building MSIX (Windows mainline)
+## Windows mainline build (MSIX)
 
-Prerequisites: Windows 10/11 SDK (`makeappx.exe` and `signtool.exe`), [`uv`](https://docs.astral.sh/uv/) on PATH, and Python 3.13 (64-bit). Run from the repo root:
-
-```powershell
-build_msix.bat              # build unsigned MSIX -> dist-installer\HushSnap.msix
-sign_for_local_test.bat     # self-sign -> dist-installer-test\HushSnap_Test_Signed.msix
-```
-
-`build_msix.bat` runs the full test suite first and aborts on failure. The version is resolved from the current git tag, so HEAD must point at a tag (e.g. `v0.3.0`). Tag convention: release tags use three segments `vX.Y.Z`; tags with a fourth segment such as `v1.6.4.1` are for local build tests only and are never released. For a quick local build without tagging:
-
-```powershell
-build_msix.bat -Version 0.0.0
-```
-
-`-SkipTests` bypasses only the tests; see the `param` block at the top of `installer/build_msix.ps1` for all options.
-
-`sign_for_local_test.bat` must be run **as Administrator** and requires the build above to have completed (it reads `dist-installer\HushSnap.msix`). It reuses or creates a self-signed certificate matching the package Publisher, trusts it in Root + TrustedPeople, and signs it with `signtool`. **Double-click `dist-installer-test\HushSnap_Test_Signed.msix` to install.**
-
-To produce a locally-installable MSIX for an older release, `git checkout vX.Y.Z` first, then run both scripts.
+MSIX packaging is Windows-only (`build_msix.bat`, `sign_for_local_test.bat`, `installer/`). This experimental macOS branch does not build or ship MSIX packages; see the `master` branch for the full Windows build instructions.
 
 ---
 
