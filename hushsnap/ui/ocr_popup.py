@@ -1352,21 +1352,37 @@ class OcrPopup(QtWidgets.QWidget):
             platform_api.set_window_topmost(self, bool(self._pinned))
             platform_api.set_window_shadow(self, False)
 
+    def _reassert_mac_pinned_topmost(self):
+        """Re-apply the pinned floating NSWindow level after focus changes.
+
+        Qt/AppKit can reset a Tool panel's NSWindow level back to 0 when the
+        app deactivates, making a pinned popup fall behind other windows (it
+        looks closed).  Re-assert the level shortly after activation changes.
+        """
+        if not platform_api.IS_MACOS or not self._pinned or not self.isVisible():
+            return
+        platform_api.set_window_topmost(self, True)
+        platform_api.set_window_shadow(self, False)
+
     def _on_application_state_changed(self, state):
-        if (
-            platform_api.IS_MACOS
-            and not self._pinned
-            and state != QtCore.Qt.ApplicationState.ApplicationActive
-        ):
+        if not platform_api.IS_MACOS:
+            return
+        if self._pinned:
+            # Re-apply now and after Qt finishes its deactivation bookkeeping.
+            self._reassert_mac_pinned_topmost()
+            QtCore.QTimer.singleShot(0, self._reassert_mac_pinned_topmost)
+            QtCore.QTimer.singleShot(100, self._reassert_mac_pinned_topmost)
+            return
+        if state != QtCore.Qt.ApplicationState.ApplicationActive:
             self.hide()
 
     def changeEvent(self, event):
-        if (
-            event.type() == QtCore.QEvent.Type.ActivationChange
-            and not self._pinned
-            and not self.isActiveWindow()
-        ):
-            self.hide()
+        if event.type() == QtCore.QEvent.Type.ActivationChange:
+            if not self._pinned and not self.isActiveWindow():
+                self.hide()
+            elif platform_api.IS_MACOS and self._pinned:
+                self._reassert_mac_pinned_topmost()
+                QtCore.QTimer.singleShot(0, self._reassert_mac_pinned_topmost)
         super().changeEvent(event)
 
     def is_pinned(self) -> bool:
