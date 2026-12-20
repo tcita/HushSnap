@@ -465,7 +465,7 @@ class OcrPopup(QtWidgets.QWidget):
             p.setPen(QtGui.QPen(QtGui.QColor(0, 0, 0, alpha), 2))
             p.setBrush(QtCore.Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(
-                card_rect.adjusted(-i + 0.5, -i + 2.0, i - 0.5, i + 2.0),
+                card_rect.adjusted(-i + 0.5, -i + 0.5, i - 0.5, i - 0.5),
                 12 + i,
                 12 + i,
             )
