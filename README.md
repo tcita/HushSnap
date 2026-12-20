@@ -9,7 +9,7 @@
 
 > **Source-only, no prebuilt distribution.**
 >
-> This branch adds an experimental, personal-use macOS port on top of the Windows mainline (`master`). There are **no precompiled macOS binaries, DMG/PKG installers, GitHub Releases, Homebrew casks, or Mac App Store / Microsoft Store distributions** for this branch. MSIX is Windows-only and is not produced here. The macOS build is locally ad-hoc signed and not notarized.
+> This branch adds an experimental, personal-use macOS port on top of the Windows mainline (`master`). There are **no prebuilt binaries, installers, or store releases** for this branch. The macOS build is locally ad-hoc signed and not notarized.
 
 For all product details — feature overview, demos, OCR engine, image editor, Windows usage, Microsoft Store information, and Windows MSIX build instructions — see the `master` branch:
 
@@ -40,7 +40,7 @@ open -a /Applications/HushSnap.app
 
 ## macOS-specific notes
 
-- **Packaging:** `HushSnap_mac.spec` + `scripts/build/build_mac.sh` use PyInstaller to build a standard `HushSnap.app` bundle (`LSUIElement`, so no Dock icon), with the macOS pip `cv2` extension and RapidOCR models bundled inside. Install by copying the `.app` to `/Applications`; there is no installer package, DMG, or store receipt. The local build is ad-hoc signed with a stable bundle-id requirement and is not notarized.
+- **Packaging:** `HushSnap_mac.spec` + `scripts/build/build_mac.sh` use PyInstaller to build a standard `HushSnap.app` bundle (`LSUIElement`, so no Dock icon), with the macOS pip `cv2` extension and RapidOCR models bundled inside. Install by copying the `.app` to `/Applications`; there is no installer package or store receipt. The local build is ad-hoc signed with a stable bundle-id requirement and is not notarized.
 - **Screen Recording permission:** first launch requires allowing **HushSnap** in System Settings → Privacy & Security → Screen Recording, then quitting and relaunching. If you move the app or replace it with a differently signed build, macOS may ask again.
 - **Data & startup:** release data lives in `~/Library/Application Support/HushSnap` (dev runs use `HushSnap_Dev`). The default hotkey is `Option+Q` (saved in config with native macOS key names; legacy `Alt+...` values are still accepted and normalized to `Option+...`). Launch at Startup writes `~/Library/LaunchAgents/com.hushsnap.app.plist`.
 - **Menu bar:** the tray icon is a regular macOS menu-bar status item; when the menu bar is crowded, macOS may move it into the `<<` overflow area.
