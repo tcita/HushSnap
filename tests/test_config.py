@@ -138,7 +138,7 @@ def test_default_config_omits_ocr_fields(tmp_path):
     # ocr_language and ocr_engine moved to state file — config should not contain them
     assert "ocr_language" not in config_data
     assert "ocr_engine" not in config_data
-    assert config_data["hotkey"] == "Alt+Q"
+    assert config_data["hotkey"] == f"{ALT_NAME}+Q"
 
 
 def test_get_configured_ui_lang(tmp_path):
@@ -204,6 +204,53 @@ def test_normalize_ui_lang_invalid_input():
 
 # ── _ensure_default_config_exists (migration) ───────────────────────
 
+def test_config_migration_canonicalizes_macos_hotkey_alias(tmp_path, monkeypatch):
+    """macOS rewrites legacy Alt/Opt hotkey spellings in existing configs to
+    the native Option label instead of leaving stale Windows modifier names."""
+    from hushsnap import platform as platform_api
+
+    monkeypatch.setattr(platform_api, "IS_MACOS", True)
+    config_path = tmp_path / "hushsnap_config.toml"
+    config_path.write_text('hotkey = " alt + q "\n', encoding="utf-8")
+
+    _ensure_default_config_exists(config_path)
+
+    data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    assert data["hotkey"] == "Option+Q"
+
+
+def test_update_hotkey_in_config_canonicalizes_macos_alias(tmp_path, monkeypatch):
+    """Persisted hotkeys use native macOS labels (Option/Cmd), not Alt/Win."""
+    from hushsnap import platform as platform_api
+    from hushsnap.config import update_hotkey_in_config
+
+    monkeypatch.setattr(platform_api, "IS_MACOS", True)
+    config_path = tmp_path / "hushsnap_config.toml"
+    config_path.write_text('hotkey = "Alt+Q"\nlanguage = "en"\n', encoding="utf-8")
+
+    update_hotkey_in_config(config_path, "opt+shift+s")
+
+    data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    assert data["hotkey"] == "Option+Shift+S"
+
+
+def test_ui_text_uses_platform_modifier_labels(monkeypatch):
+    """Windows-style translation tokens are displayed with native Cmd/Option
+    labels on macOS while Windows keeps Ctrl/Alt."""
+    from hushsnap import platform as platform_api
+
+    monkeypatch.setattr(platform_api, "IS_MACOS", False)
+    assert ui_text("en", "ocr_status_paste_hint") == "Ctrl+V to paste"
+    assert ui_text("en", "ocr_link_open_hint") == "Ctrl + Click to open"
+    assert ui_text("en", "editor_fit_tooltip") == "Fit to window (Ctrl+0)"
+
+    monkeypatch.setattr(platform_api, "IS_MACOS", True)
+    assert ui_text("en", "ocr_status_paste_hint") == "Cmd+V to paste"
+    assert ui_text("en", "ocr_link_open_hint") == "Cmd + Click to open"
+    assert ui_text("en", "editor_fit_tooltip") == "Fit to window (Cmd+0)"
+
+
+
 def test_config_migration_adds_missing_keys(tmp_path):
     """When _CONFIG_DEFAULTS gains a new key, existing config files get it
     without overwriting user-changed values."""
@@ -233,7 +280,8 @@ def test_config_migration_does_not_overwrite_existing_keys(tmp_path):
     _ensure_default_config_exists(config_path)
 
     data = tomllib.loads(config_path.read_text(encoding="utf-8"))
-    assert data["hotkey"] == "Alt+X"  # user's choice
+    # User's choice is preserved; macOS stores the native Option label.
+    assert data["hotkey"] == f"{ALT_NAME}+X"
 
 
 # ── Editor window size persistence ─────────────────────────────────────

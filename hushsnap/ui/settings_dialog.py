@@ -246,7 +246,8 @@ def _is_conflict_prone_hotkey(modifier_mask, virtual_key):
     if has_alt and not has_ctrl and not has_win:
         if virtual_key in (_VK_SPACE, _VK_F4):
             return True
-        # Alt + letter/digit/function is the safe region the default Alt+Q lives in.
+        # Alt/Option + letter/digit/function is the safe region the default
+        # Option+Q (Alt+Q on Windows) lives in.
         return False
 
     # Pure Ctrl + a single key (no Alt/Win/Shift). Only the near-universal

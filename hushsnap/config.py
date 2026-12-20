@@ -244,6 +244,19 @@ def _ensure_default_config_exists(config_path):
                             "Config key '%s' was empty — repaired to default.", key
                         )
 
+            # On macOS, normalize legacy modifier names in the stored hotkey to
+            # the native canonical labels (Alt -> Option, lower-case/spacing,
+            # etc.) so the file itself reflects what the UI shows.
+            if isinstance(config_data.get("hotkey"), str):
+                old_hotkey = config_data["hotkey"]
+                new_hotkey = _canonicalize_platform_hotkey(old_hotkey)
+                if new_hotkey != old_hotkey:
+                    config_data["hotkey"] = new_hotkey
+                    changed = True
+                    logger.debug(
+                        "Config migrated hotkey %r -> %r", old_hotkey, new_hotkey
+                    )
+
             if changed:
                 _write_config_data(config_path, config_data)
             return
@@ -293,6 +306,25 @@ def _parse_virtual_key(token):
         "DOWN": 0x28,
     }
     return named_key_map.get(normalized_token)
+
+
+def _canonicalize_platform_hotkey(hotkey_text):
+    """Normalize a hotkey string to the platform's canonical labels.
+
+    On Windows this is a no-op (the Windows mainline behavior is unchanged);
+    on macOS legacy aliases such as ``Alt+Q`` / ``Opt+Q`` become ``Option+Q``.
+    Unparseable values are returned untouched so validation/fallback handles them.
+    """
+    if not platform_api.IS_MACOS or not isinstance(hotkey_text, str):
+        return hotkey_text
+    stripped = hotkey_text.strip()
+    if not stripped:
+        return hotkey_text
+    try:
+        _, _, canonical_hotkey = parse_hotkey(stripped)
+        return canonical_hotkey
+    except Exception:
+        return hotkey_text
 
 
 def parse_hotkey(hotkey_text):
@@ -461,7 +493,7 @@ def read_hotkey_text_from_config(config_path):
 def update_hotkey_in_config(config_path, hotkey_text):
     """Update and persist the new hotkey in the config file."""
     config_data = _load_config_data(config_path)
-    config_data["hotkey"] = hotkey_text
+    config_data["hotkey"] = _canonicalize_platform_hotkey(hotkey_text)
 
     language_value = config_data.get("language")
     if not isinstance(language_value, str) or not language_value.strip():
@@ -1029,6 +1061,8 @@ def ui_text(lang, key, **kwargs):
             .replace("Ctrl + ", "Cmd + ")
             .replace("Alt+", "Option+")
             .replace("Alt + ", "Option + ")
+            .replace("Win+", "Cmd+")
+            .replace("Win + ", "Cmd + ")
         )
     return text
 

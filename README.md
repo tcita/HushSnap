@@ -42,7 +42,7 @@ open -a /Applications/HushSnap.app
 
 - **Packaging:** `HushSnap_mac.spec` + `scripts/build/build_mac.sh` use PyInstaller to build a standard `HushSnap.app` bundle (`LSUIElement`, so no Dock icon), with the macOS pip `cv2` extension and RapidOCR models bundled inside. Install by copying the `.app` to `/Applications`; there is no installer package, DMG, or store receipt. The local build is ad-hoc signed with a stable bundle-id requirement and is not notarized.
 - **Screen Recording permission:** first launch requires allowing **HushSnap** in System Settings → Privacy & Security → Screen Recording, then quitting and relaunching. If you move the app or replace it with a differently signed build, macOS may ask again.
-- **Data & startup:** release data lives in `~/Library/Application Support/HushSnap` (dev runs use `HushSnap_Dev`). The default hotkey is `Option+Q` (stored as `Alt+Q` in config). Launch at Startup writes `~/Library/LaunchAgents/com.hushsnap.app.plist`.
+- **Data & startup:** release data lives in `~/Library/Application Support/HushSnap` (dev runs use `HushSnap_Dev`). The default hotkey is `Option+Q` (saved in config with native macOS key names; legacy `Alt+...` values are still accepted and normalized to `Option+...`). Launch at Startup writes `~/Library/LaunchAgents/com.hushsnap.app.plist`.
 - **Menu bar:** the tray icon is a regular macOS menu-bar status item; when the menu bar is crowded, macOS may move it into the `<<` overflow area.
 - **Code layout:** macOS-specific code lives under `hushsnap/platform/_mac.py` (Carbon global hotkeys, AppKit window helpers, LaunchAgent startup, Screen Recording checks); Windows paths remain on `master`.
 - **Tests:** `.venv/bin/python -m pytest tests/ -q`.

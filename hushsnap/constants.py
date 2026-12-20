@@ -3,6 +3,8 @@ HushSnap constants module.
 Stores shared Windows message IDs, hotkey modifiers, filenames, and logic thresholds.
 """
 
+import sys
+
 # --- 1. Native Windows hotkey constants ---
 # Windows hotkey message ID
 WM_HOTKEY = 0x0312
@@ -11,8 +13,8 @@ MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
 MOD_SHIFT = 0x0004
 MOD_WIN = 0x0008
-# Default activation hotkey
-DEFAULT_HOTKEY = "Alt+Q"
+# Default activation hotkey (native modifier label per platform)
+DEFAULT_HOTKEY = "Option+Q" if sys.platform == "darwin" else "Alt+Q"
 
 
 # --- 2. File and system constants ---
