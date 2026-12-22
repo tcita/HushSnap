@@ -191,6 +191,44 @@ def _qt_key_to_hotkey_token(key):
     return None
 
 
+# Modifier keys themselves, mapped to the tokens parse_hotkey understands.
+_MODIFIER_KEY_TOKENS = {
+    QtCore.Qt.Key.Key_Control: "Ctrl",
+    QtCore.Qt.Key.Key_Shift: "Shift",
+    QtCore.Qt.Key.Key_Alt: "Alt",
+    QtCore.Qt.Key.Key_Meta: "Win",
+}
+for _super_name in ("Key_Super_L", "Key_Super_R"):
+    _super_key = getattr(QtCore.Qt.Key, _super_name, None)
+    if _super_key is not None:
+        _MODIFIER_KEY_TOKENS[_super_key] = "Win"
+
+
+def _modifier_tokens_from_event(event):
+    """Return canonical modifier tokens held during a key event.
+
+    Qt doesn't reliably include the modifier being pressed in
+    ``event.modifiers()`` (a bare Win/Meta key press may report no modifiers at
+    all), so fall back to the key itself when it is a modifier key. This lets
+    the capture dialog acknowledge a bare modifier press instead of leaving
+    the user staring at an unchanged "Listening now" dialog.
+    """
+    modifiers = event.modifiers()
+    present = set()
+    if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
+        present.add("Ctrl")
+    if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
+        present.add("Alt")
+    if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
+        present.add("Shift")
+    if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
+        present.add("Win")
+    own_token = _MODIFIER_KEY_TOKENS.get(event.key())
+    if own_token:
+        present.add(own_token)
+    return [token for token in ("Ctrl", "Alt", "Shift", "Win") if token in present]
+
+
 # Virtual-key codes for Alt-modified combos Windows reserves for the shell.
 _VK_SPACE = 0x20
 _VK_F4 = 0x73
@@ -755,6 +793,20 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
         self._set_feedback(self.translate("settings_hotkey_capture_waiting"))
         QtCore.QTimer.singleShot(0, self.setFocus)
 
+    def _show_pending_modifiers(self, modifier_tokens):
+        """Show a bare modifier press as neutral pill(s) in the capture box.
+
+        A modifier alone is not a valid global hotkey, so Save stays disabled
+        and ``captured_hotkey`` is untouched. An existing captured combo is
+        left on screen so tapping a modifier can't wipe it.
+        """
+        if not modifier_tokens:
+            return
+        display = "+".join(modifier_tokens)
+        if self.captured_hotkey is None:
+            self._update_pills_display(display, state="pending")
+            self._set_neutral_frame()
+
     def _set_placeholder_display(self):
         # Clear container layout
         while self.pills_layout.count():
@@ -783,7 +835,10 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
             if item.widget():
                 item.widget().deleteLater()
 
-        accent = SETTINGS_WARNING_COLOR if state == "warning" else BRAND_GREEN
+        accent = {
+            "warning": SETTINGS_WARNING_COLOR,
+            "pending": "#8A8A8A",
+        }.get(state, BRAND_GREEN)
 
         parts = [p.strip() for p in hotkey_string.split("+") if p.strip()]
         for i, part in enumerate(parts):
@@ -875,29 +930,22 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
 
         The capture box is overwrite-style, not edit-style: pressing a valid
         combo replaces whatever was captured, and anything that isn't a valid
-        combo is silently ignored. No feedback, no clearing — the user presses
-        an unusable key (Backspace, Tab, Enter, a bare modifier, an arrow…),
-        nothing happens, and they reach for a normal key. This sidesteps the
-        whole class of "did my captured combo get deleted?" confusion: the only
-        way to change what's shown is to capture a new valid combo.
+        combo is ignored. A bare modifier (Alt/Ctrl/Shift/Win or Cmd) shows
+        up as neutral pill(s) in the capture box, without enabling Save or
+        clearing an already-captured combo. An unusable main key (Backspace,
+        Tab, Enter, an arrow…) stays silent. The only way to change what's
+        shown is to capture a new valid combo.
         """
         key = event.key()
         key_token = _qt_key_to_hotkey_token(key)
         if key_token is None:
-            # Bare modifier, Backspace, Tab, Enter, arrows, … — silently ignore.
+            if key in _MODIFIER_KEY_TOKENS:
+                self._show_pending_modifiers(_modifier_tokens_from_event(event))
+            # Backspace, Tab, Enter, arrows, … — silently ignore.
             event.accept()
             return
 
-        modifiers = event.modifiers()
-        modifier_tokens = []
-        if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
-            modifier_tokens.append("Ctrl")
-        if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
-            modifier_tokens.append("Alt")
-        if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
-            modifier_tokens.append("Shift")
-        if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
-            modifier_tokens.append("Win")
+        modifier_tokens = _modifier_tokens_from_event(event)
 
         requested_hotkey = "+".join(modifier_tokens + [key_token]) if modifier_tokens else key_token
         try:
