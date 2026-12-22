@@ -194,6 +194,71 @@ def _qt_key_to_hotkey_token(key):
     return None
 
 
+# Modifier keys that can be pressed on their own; used for live preview in
+# the hotkey capture dialog (they are not valid as the main hotkey key).
+_MODIFIER_KEYS = frozenset({
+    QtCore.Qt.Key.Key_Control,
+    QtCore.Qt.Key.Key_Meta,
+    QtCore.Qt.Key.Key_Alt,
+    QtCore.Qt.Key.Key_Shift,
+    QtCore.Qt.Key.Key_AltGr,
+})
+
+
+def _qt_modifiers_to_tokens(modifiers) -> list[str]:
+    """Map Qt keyboard modifiers to config hotkey tokens for this platform."""
+    tokens = []
+    if platform_api.IS_MACOS:
+        # Qt on macOS swaps the two: ControlModifier is the ⌘ Command key
+        # and MetaModifier is the ⌃ Control key.  Map them to the tokens the
+        # config parser understands ("Cmd" → MOD_WIN).
+        if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
+            tokens.append("Cmd")
+        if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
+            tokens.append("Option")
+        if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
+            tokens.append("Shift")
+        if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
+            tokens.append("Ctrl")
+    else:
+        if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
+            tokens.append("Ctrl")
+        if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
+            tokens.append("Alt")
+        if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
+            tokens.append("Shift")
+        if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
+            tokens.append("Win")
+    return tokens
+
+
+def _modifier_key_token(key) -> str | None:
+    """Return the config token for a bare modifier key press, or None."""
+    if platform_api.IS_MACOS:
+        mapping = {
+            QtCore.Qt.Key.Key_Control: "Cmd",
+            QtCore.Qt.Key.Key_Meta: "Ctrl",
+            QtCore.Qt.Key.Key_Alt: "Option",
+            QtCore.Qt.Key.Key_AltGr: "Option",
+            QtCore.Qt.Key.Key_Shift: "Shift",
+        }
+    else:
+        mapping = {
+            QtCore.Qt.Key.Key_Control: "Ctrl",
+            QtCore.Qt.Key.Key_Meta: "Win",
+            QtCore.Qt.Key.Key_Alt: "Alt",
+            QtCore.Qt.Key.Key_AltGr: "Alt",
+            QtCore.Qt.Key.Key_Shift: "Shift",
+        }
+    return mapping.get(key)
+
+
+def _ordered_modifier_tokens(tokens) -> list[str]:
+    order = ["Ctrl", "Option", "Alt", "Shift", "Cmd", "Win"]
+    present = set(tokens)
+    return [t for t in order if t in present]
+
+
 # Virtual-key codes for Alt-modified combos Windows reserves for the shell.
 _VK_SPACE = 0x20
 _VK_F4 = 0x73
@@ -669,6 +734,9 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
         super().__init__(parent)
         self.translate = translate
         self.captured_hotkey = None
+        self._captured_state = "safe"
+        self._held_modifier_keys = set()
+        self._previewing_modifiers = False
         self.setWindowTitle(self.translate("settings_hotkey_capture_title"))
         self.setModal(True)
         self.setMinimumWidth(SETTINGS_CAPTURE_DIALOG_MIN_WIDTH)
@@ -874,65 +942,27 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
             " font-family: \"Microsoft YaHei\", \"Microsoft JhengHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Heiti SC\", sans-serif;"
         )
 
-    def keyPressEvent(self, event):
-        """Override key event to intercept and parse user shortcut combination.
-
-        The capture box is overwrite-style, not edit-style: pressing a valid
-        combo replaces whatever was captured, and anything that isn't a valid
-        combo is silently ignored. No feedback, no clearing — the user presses
-        an unusable key (Backspace, Tab, Enter, a bare modifier, an arrow…),
-        nothing happens, and they reach for a normal key. This sidesteps the
-        whole class of "did my captured combo get deleted?" confusion: the only
-        way to change what's shown is to capture a new valid combo.
-        """
-        key = event.key()
-        key_token = _qt_key_to_hotkey_token(key)
-        if key_token is None:
-            # Bare modifier, Backspace, Tab, Enter, arrows, … — silently ignore.
-            event.accept()
+    def _show_modifier_preview(self):
+        """Preview currently-held modifiers while the user is still holding them."""
+        tokens = _ordered_modifier_tokens(self._held_modifier_keys)
+        if not tokens:
             return
+        self._previewing_modifiers = True
+        self._update_pills_display("+".join(tokens), "safe")
+        self._set_neutral_frame()
+        waiting = self.translate("settings_hotkey_capture_waiting")
+        self._set_status("safe", waiting)
+        self._set_feedback(waiting)
 
-        modifiers = event.modifiers()
-        modifier_tokens = []
-        if platform_api.IS_MACOS:
-            # Qt on macOS swaps the two: ControlModifier is the ⌘ Command
-            # key and MetaModifier is the ⌃ Control key.  Map them to the
-            # tokens the config parser understands ("Cmd" → MOD_WIN).
-            if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
-                modifier_tokens.append("Cmd")
-            if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
-                modifier_tokens.append("Option")
-            if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
-                modifier_tokens.append("Shift")
-            if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
-                modifier_tokens.append("Ctrl")
+    def _restore_completed_display(self):
+        """Restore the last captured combo (or placeholder) after a modifier preview."""
+        if self.captured_hotkey:
+            self._apply_captured_display(self.captured_hotkey, self._captured_state)
         else:
-            if modifiers & QtCore.Qt.KeyboardModifier.ControlModifier:
-                modifier_tokens.append("Ctrl")
-            if modifiers & QtCore.Qt.KeyboardModifier.AltModifier:
-                modifier_tokens.append("Alt")
-            if modifiers & QtCore.Qt.KeyboardModifier.ShiftModifier:
-                modifier_tokens.append("Shift")
-            if modifiers & QtCore.Qt.KeyboardModifier.MetaModifier:
-                modifier_tokens.append("Win")
+            self._set_placeholder_display()
 
-        requested_hotkey = "+".join(modifier_tokens + [key_token]) if modifier_tokens else key_token
-        try:
-            modifier_mask, virtual_key, canonical_hotkey = parse_hotkey(requested_hotkey)
-        except Exception as exc:
-            logger.debug(f"Rejected invalid hotkey input '{requested_hotkey}': {exc}")
-            event.accept()
-            return
-
-        self.captured_hotkey = canonical_hotkey
-
-        if _is_conflict_prone_hotkey(modifier_mask, virtual_key):
-            state = "warning"
-        else:
-            state = "safe"
-
+    def _apply_captured_display(self, canonical_hotkey, state):
         self._update_pills_display(canonical_hotkey, state)
-
         # Status row: just the hotkey name — compact, never overflows.
         # The dot colour + frame + pill borders already signal safe vs warning.
         # Feedback label: the full explanatory sentence (word-wrapped).
@@ -951,6 +981,67 @@ class HotkeyCaptureDialog(QtWidgets.QDialog):
                                hotkey=canonical_hotkey),
             )
             self._set_frame_style("safe")
+
+    def keyReleaseEvent(self, event):
+        """Clear a modifier-only preview once all modifiers are released."""
+        key = event.key()
+        if key in _MODIFIER_KEYS:
+            token = _modifier_key_token(key)
+            if token:
+                self._held_modifier_keys.discard(token)
+            if self._previewing_modifiers:
+                if self._held_modifier_keys:
+                    self._show_modifier_preview()
+                else:
+                    self._previewing_modifiers = False
+                    self._restore_completed_display()
+            event.accept()
+            return
+        super().keyReleaseEvent(event)
+
+    def keyPressEvent(self, event):
+        """Override key event to intercept and parse user shortcut combination.
+
+        The capture box is overwrite-style, not edit-style: pressing a valid
+        combo replaces whatever was captured, and anything that isn't a valid
+        combo is silently ignored. Holding bare modifiers shows a live preview
+        (e.g. pressing ⌘ shows "Cmd" pills) so the user can see macOS Command
+        key is recognized, but a main key is still required to complete a combo.
+        """
+        key = event.key()
+        if key in _MODIFIER_KEYS:
+            token = _modifier_key_token(key)
+            if token:
+                self._held_modifier_keys.add(token)
+                self._show_modifier_preview()
+            event.accept()
+            return
+
+        key_token = _qt_key_to_hotkey_token(key)
+        if key_token is None:
+            # Backspace, Tab, Enter, arrows, … — silently ignore.
+            event.accept()
+            return
+
+        modifier_tokens = _qt_modifiers_to_tokens(event.modifiers())
+        requested_hotkey = "+".join(modifier_tokens + [key_token]) if modifier_tokens else key_token
+        try:
+            modifier_mask, virtual_key, canonical_hotkey = parse_hotkey(requested_hotkey)
+        except Exception as exc:
+            logger.debug(f"Rejected invalid hotkey input '{requested_hotkey}': {exc}")
+            event.accept()
+            return
+
+        self.captured_hotkey = canonical_hotkey
+        self._previewing_modifiers = False
+
+        if _is_conflict_prone_hotkey(modifier_mask, virtual_key):
+            state = "warning"
+        else:
+            state = "safe"
+        self._captured_state = state
+
+        self._apply_captured_display(canonical_hotkey, state)
         self.save_button.setEnabled(True)
         event.accept()
 
