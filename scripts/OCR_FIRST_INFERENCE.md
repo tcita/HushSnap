@@ -1,5 +1,11 @@
 # OCR First-Inference Latency & Buffer Lifecycle
 
+> **Update (2026-12-24):** HushSnap no longer performs forced working-set
+> trimming (`SetProcessWorkingSetSize`) in production; working-set management
+> is left to the OS. The `idle-trim` / `trim_working_set` references below
+> describe the earlier mechanism and its measurements, kept as historical
+> context.
+
 Why the first OCR on a large screenshot is markedly slower than steady-state
 (and a single-line crop is fast even cold), what gets allocated, and why we
 intentionally do **not** add a dummy inference to pre-commit buffers.
@@ -252,11 +258,8 @@ will need).
 
 ## Key files
 
-- `hushsnap/ocr/ppocr.py` - `get_ppocr_engine` (1291), `release_engine` (1338, dead
-  in prod), `get_ppocr_engine` (1291), `_trim_working_set` (1234)
+- `hushsnap/ocr/ppocr.py` - `get_ppocr_engine`, `release_engine` (dead in prod)
 - `hushsnap/ocr/ocr_service.py` - `OcrService.recognize` (shared pipeline)
-- `hushsnap/system/memory_utils.py` - `trim_working_set`
-  (`SetProcessWorkingSetSize(-1,-1)`)
 - `rapidocr/ch_ppocr_det/utils.py` - `DetPreProcess.resize`
   (limit_side_len=32 keeps big tensors)
 - `ocr_batch/run_ocr.py` - single-image debug entry (times the cold inference)
