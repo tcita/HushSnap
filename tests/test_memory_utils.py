@@ -84,6 +84,7 @@ def test_init_binding_failure_returns_none(monkeypatch):
     assert mu._init() is None
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 memory API fallback")
 def test_get_working_set_mb_query_failure_returns_minus_one(monkeypatch):
     import hushsnap.system.memory_utils as mu
     monkeypatch.setattr(mu, "_HANDLE", 1)
@@ -91,6 +92,7 @@ def test_get_working_set_mb_query_failure_returns_minus_one(monkeypatch):
     assert mu.get_working_set_mb() == -1.0
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 memory API fallback")
 def test_get_working_set_mb_exception_returns_minus_one(monkeypatch):
     import hushsnap.system.memory_utils as mu
 
@@ -102,6 +104,7 @@ def test_get_working_set_mb_exception_returns_minus_one(monkeypatch):
     assert mu.get_working_set_mb() == -1.0
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 memory API fallback")
 def test_get_memory_stats_failure_returns_sentinels(monkeypatch):
     import hushsnap.system.memory_utils as mu
 
@@ -124,6 +127,7 @@ def test_get_memory_stats_failure_returns_sentinels(monkeypatch):
     assert stats["peak_pagefile_mb"] == -1.0
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 memory API fallback")
 def test_get_page_fault_count_success(monkeypatch):
     import ctypes
     import hushsnap.system.memory_utils as mu
@@ -138,6 +142,7 @@ def test_get_page_fault_count_success(monkeypatch):
     assert mu.get_page_fault_count() == 4321
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 memory API fallback")
 def test_get_page_fault_count_failure_returns_minus_one(monkeypatch):
     import hushsnap.system.memory_utils as mu
 
@@ -152,6 +157,7 @@ def test_get_page_fault_count_failure_returns_minus_one(monkeypatch):
     assert mu.get_page_fault_count() == -1
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Win32 memory API fallback")
 def test_get_handle_count_success_and_failure(monkeypatch):
     import ctypes
     import hushsnap.system.memory_utils as mu
@@ -176,3 +182,48 @@ def test_get_handle_count_windows(monkeypatch):
     import hushsnap.system.memory_utils as mu
     monkeypatch.setattr(mu, "_HANDLE_COUNT_FN", None)
     assert mu.get_handle_count() > 0
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS psutil memory metrics")
+def test_mac_metrics_use_psutil_and_return_expected_units(monkeypatch):
+    import types
+    import hushsnap.system.memory_utils as mu
+
+    rss_bytes = 256 * 1024 * 1024
+    fake_proc = types.SimpleNamespace(
+        memory_info=lambda: types.SimpleNamespace(rss=rss_bytes, pfaults=4321),
+        num_fds=lambda: 77,
+    )
+
+    monkeypatch.setattr(mu, "_mac_process", lambda: fake_proc)
+    monkeypatch.setattr(mu, "_MAC_PEAK_RSS_MB", 0.0)
+
+    assert mu.get_working_set_mb() == 256.0
+    assert mu.get_page_fault_count() == 4321
+    assert mu.get_handle_count() == 77
+    assert mu.get_memory_stats() == {
+        "working_set_mb": 256.0,
+        "peak_working_set_mb": 256.0,
+        "pagefile_mb": -1.0,
+        "peak_pagefile_mb": -1.0,
+    }
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS psutil memory metrics")
+def test_mac_metrics_degrade_gracefully_on_failure(monkeypatch):
+    import hushsnap.system.memory_utils as mu
+
+    def _boom():
+        raise OSError("psutil failed")
+
+    monkeypatch.setattr(mu, "_mac_process", _boom)
+
+    assert mu.get_working_set_mb() == -1.0
+    assert mu.get_page_fault_count() == -1
+    assert mu.get_handle_count() == -1
+    assert mu.get_memory_stats() == {
+        "working_set_mb": -1.0,
+        "peak_working_set_mb": -1.0,
+        "pagefile_mb": -1.0,
+        "peak_pagefile_mb": -1.0,
+    }
