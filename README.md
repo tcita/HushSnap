@@ -200,5 +200,6 @@ To produce a locally-installable MSIX for an older release, `git checkout vX.Y.Z
 
 ## Installation
 
-HushSnap is distributed exclusively through the [Microsoft Store](https://apps.microsoft.com/detail/9p0qzv5z8njz).
+- **Windows:** HushSnap is distributed exclusively through the [Microsoft Store](https://apps.microsoft.com/detail/9p0qzv5z8njz).
+- **macOS:** No prebuilt installer or package is provided; build locally from source as described in [macOS (experimental, source-only)](#macos-experimental-source-only).
 

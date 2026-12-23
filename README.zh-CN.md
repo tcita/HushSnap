@@ -198,4 +198,5 @@ build_msix.bat -Version 0.0.0
 
 ## 安装
 
-HushSnap 仅通过 [Microsoft Store](https://apps.microsoft.com/detail/9p0qzv5z8njz) 分发。
+- **Windows：** HushSnap 仅通过 [Microsoft Store](https://apps.microsoft.com/detail/9p0qzv5z8njz) 分发。
+- **macOS：** 不提供预编译安装包；请按 [macOS（实验性，仅源码）](#macos实验性仅源码) 自行从源码构建。
