@@ -1,8 +1,8 @@
 """Hotkey capture dialog modifier handling tests.
 
 Command (⌘) is reported by Qt as ControlModifier on macOS.  The capture
-dialog must recognize it as Cmd, preview bare modifiers while held, and
-capture Cmd+<key> combos.
+dialog must map platform modifiers to the right config tokens so Cmd+<key>
+combos are captured, while bare modifier presses stay ignored.
 """
 
 import pytest
@@ -40,7 +40,7 @@ def _pill_texts(dialog):
     return texts
 
 
-def test_mac_command_key_previews_as_cmd_and_restores(qapp, monkeypatch):
+def test_mac_bare_modifier_is_ignored(qapp, monkeypatch):
     from hushsnap import platform as platform_api
     from hushsnap.ui.settings_dialog import HotkeyCaptureDialog
 
@@ -51,14 +51,15 @@ def test_mac_command_key_previews_as_cmd_and_restores(qapp, monkeypatch):
     try:
         QtTest.QTest.keyPress(dlg, QtCore.Qt.Key.Key_Control, QtCore.Qt.KeyboardModifier.ControlModifier)
         qapp.processEvents()
-        assert _pill_texts(dlg) == ["Cmd"]
         assert dlg.captured_hotkey is None
         assert not dlg.save_button.isEnabled()
+        assert _pill_texts(dlg) == ["Press shortcut..."]
 
         QtTest.QTest.keyRelease(dlg, QtCore.Qt.Key.Key_Control, QtCore.Qt.KeyboardModifier.ControlModifier)
         qapp.processEvents()
-        assert _pill_texts(dlg) == ["Press shortcut..."]
+        assert dlg.captured_hotkey is None
         assert not dlg.save_button.isEnabled()
+        assert _pill_texts(dlg) == ["Press shortcut..."]
     finally:
         dlg.close()
 
@@ -88,7 +89,7 @@ def test_mac_command_combo_is_captured(qapp, monkeypatch):
         dlg.close()
 
 
-def test_mac_command_shift_preview_uses_native_order(qapp, monkeypatch):
+def test_mac_shift_command_combo_is_captured(qapp, monkeypatch):
     from hushsnap import platform as platform_api
     from hushsnap.ui.settings_dialog import HotkeyCaptureDialog
 
@@ -97,14 +98,16 @@ def test_mac_command_shift_preview_uses_native_order(qapp, monkeypatch):
     dlg.show()
     qapp.processEvents()
     try:
-        QtTest.QTest.keyPress(dlg, QtCore.Qt.Key.Key_Control, QtCore.Qt.KeyboardModifier.ControlModifier)
-        QtTest.QTest.keyPress(
+        QtTest.QTest.keyClick(
             dlg,
-            QtCore.Qt.Key.Key_Shift,
-            QtCore.Qt.KeyboardModifier.ControlModifier | QtCore.Qt.KeyboardModifier.ShiftModifier,
+            QtCore.Qt.Key.Key_Q,
+            QtCore.Qt.KeyboardModifier.ControlModifier
+            | QtCore.Qt.KeyboardModifier.ShiftModifier,
         )
         qapp.processEvents()
-        assert _pill_texts(dlg) == ["Shift", "+", "Cmd"]
+        assert dlg.captured_hotkey == "Shift+Cmd+Q"
+        assert dlg.save_button.isEnabled()
+        assert _pill_texts(dlg) == ["Shift", "+", "Cmd", "+", "Q"]
     finally:
         dlg.close()
 
