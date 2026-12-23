@@ -84,7 +84,7 @@ class FakeTrayIcon:
         self.messages.append((title, body, icon, timeout))
 
 
-def _build_controller(monkeypatch, qapp, tmp_path, service=None):
+def _build_controller(monkeypatch, qapp, tmp_path, service=None, load=False):
     popup = ocr_controller.OcrPopup(_translate)
     popup.show = lambda: None
     popup.raise_ = lambda: None
@@ -98,7 +98,7 @@ def _build_controller(monkeypatch, qapp, tmp_path, service=None):
         save_debug_image=True,
         popup=popup,
         service=service or FakeService(),
-        load=False,
+        load=load,
     )
     tray_icon = FakeTrayIcon()
     controller.tray_icon = tray_icon
@@ -590,5 +590,190 @@ def test_controller_shutdown_joins_load_thread(monkeypatch, qapp, tmp_path):
 
     release.set()
     time.sleep(0.1)
+
+
+class _VisiblePopup:
+    def __init__(self, visible=True, apply_raises=False, visible_raises=False):
+        self._visible = visible
+        self._apply_raises = apply_raises
+        self._visible_raises = visible_raises
+        self.font_calls = 0
+
+    def isVisible(self):
+        if self._visible_raises:
+            raise RuntimeError("C++ object already deleted")
+        return self._visible
+
+    def apply_font_size(self):
+        if self._apply_raises:
+            raise RuntimeError("C++ object already deleted")
+        self.font_calls += 1
+
+
+def test_controller_load_true_schedules_background_load(monkeypatch, qapp, tmp_path):
+    scheduled = []
+    monkeypatch.setattr(
+        ocr_controller.OcrController,
+        "_background_load",
+        lambda self: scheduled.append(self),
+    )
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path, load=True)
+    qapp.processEvents()
+    assert scheduled == [controller]
+
+
+def test_remove_pinned_popup_noops_when_absent(monkeypatch, qapp, tmp_path):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+    pinned = object()
+    controller._pinned_popups = [pinned]
+    controller._remove_pinned_popup(pinned)
+    assert controller._pinned_popups == []
+    controller._remove_pinned_popup(pinned)  # absent: no error
+    assert controller._pinned_popups == []
+
+
+def test_clean_pinned_popups_drops_deleted_widgets(monkeypatch, qapp, tmp_path):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+    alive = _VisiblePopup(visible=True)
+    hidden = _VisiblePopup(visible=False)
+    deleted = _VisiblePopup(visible_raises=True)
+    controller._pinned_popups = [deleted, alive, hidden]
+
+    controller._clean_pinned_popups()
+
+    assert controller._pinned_popups == [alive, hidden]
+
+
+def test_apply_font_sizes_updates_popup_and_pinned(monkeypatch, qapp, tmp_path):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+    called = []
+    monkeypatch.setattr(controller.popup, "apply_font_size", lambda: called.append("active"))
+    ok_pinned = _VisiblePopup(visible=True)
+    deleted = _VisiblePopup(visible=True, apply_raises=True)
+    controller._pinned_popups = [ok_pinned, deleted]
+
+    controller.apply_font_sizes()
+
+    assert called == ["active"]
+    assert ok_pinned.font_calls == 1
+    # A pinned widget whose apply_font_size raises stays in the list but
+    # must not abort updating the others.
+    assert controller._pinned_popups == [ok_pinned, deleted]
+
+
+def test_has_visible_popups_checks_active_and_pinned(monkeypatch, qapp, tmp_path):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+
+    monkeypatch.setattr(controller.popup, "isVisible", lambda: False)
+    assert controller.has_visible_popups() is False
+
+    monkeypatch.setattr(controller.popup, "isVisible", lambda: True)
+    assert controller.has_visible_popups() is True
+
+    monkeypatch.setattr(controller.popup, "isVisible", lambda: False)
+    controller._pinned_popups = [_VisiblePopup(visible=False)]
+    assert controller.has_visible_popups() is False
+
+    controller._pinned_popups = [_VisiblePopup(visible=True)]
+    assert controller.has_visible_popups() is True
+
+    controller._pinned_popups = [_VisiblePopup(visible_raises=True)]
+    assert controller.has_visible_popups() is False
+
+    # Simulate a pinned widget disappearing between cleanup and the loop.
+    monkeypatch.setattr(controller, "_clean_pinned_popups", lambda: None)
+    controller._pinned_popups = [_VisiblePopup(visible_raises=True)]
+    assert controller.has_visible_popups() is False
+
+
+def test_on_ocr_finished_drops_stale_retired_target(monkeypatch, qapp, tmp_path, sample_pixmap):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+    controller._expecting_ocr_result = False
+    controller._pending_target = object()
+
+    controller.on_ocr_finished(
+        OcrResponse(text="stale", error="", pixmap=sample_pixmap, recognition=OcrRecognition())
+    )
+
+    assert controller._pending_target is None
+
+
+def test_on_ocr_finished_drops_result_when_target_deleted(monkeypatch, qapp, tmp_path, sample_pixmap):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+    controller._expecting_ocr_result = True
+    controller._pending_target = _VisiblePopup(visible_raises=True)
+
+    controller.on_ocr_finished(
+        OcrResponse(text="late", error="", pixmap=sample_pixmap, recognition=OcrRecognition())
+    )
+
+    assert controller._pending_target is None
+
+
+def test_on_ocr_finished_shows_error_and_empty_hints(monkeypatch, qapp, tmp_path, sample_pixmap):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+    shown = []
+
+    def _show_text(text, pixmap=None, lines=None):
+        shown.append(text)
+
+    monkeypatch.setattr(controller.popup, "show_text", _show_text)
+
+    controller._expecting_ocr_result = True
+    controller._pending_target = controller.popup
+    controller.on_ocr_finished(
+        OcrResponse(text="", error="boom", pixmap=sample_pixmap, recognition=OcrRecognition())
+    )
+    assert shown[-1] == "Failed\nOCR failed"
+
+    controller._expecting_ocr_result = True
+    controller._pending_target = controller.popup
+    controller.on_ocr_finished(
+        OcrResponse(text="", error="", pixmap=sample_pixmap, recognition=OcrRecognition())
+    )
+    assert shown[-1] == "No text recognized."
+
+
+def test_background_load_failure_still_emits_load_finished(monkeypatch, qapp, tmp_path):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+    controller._expecting_ocr_result = False
+
+    def _failing_load(engine):
+        raise RuntimeError("model load failed")
+
+    monkeypatch.setattr("hushsnap.ocr.engine.load_engine", _failing_load)
+
+    class SyncThread:
+        def __init__(self, target=None, daemon=False):
+            self._target = target
+
+        def start(self):
+            self._target()
+
+    monkeypatch.setattr("threading.Thread", SyncThread)
+    received = []
+    controller.bridge.load_finished.connect(lambda: received.append(True))
+
+    controller._background_load()
+    qapp.processEvents()
+
+    assert received == [True]
+
+
+def test_shutdown_handles_join_and_service_errors(monkeypatch, qapp, tmp_path):
+    controller, _ = _build_controller(monkeypatch, qapp, tmp_path)
+
+    class _NotStartedThread:
+        def join(self, timeout=None):
+            raise RuntimeError("cannot join current thread")
+
+    controller._load_thread = _NotStartedThread()
+
+    def _failing_shutdown(timeout=3.0):
+        raise RuntimeError("service shutdown failed")
+
+    monkeypatch.setattr(controller.service, "shutdown", _failing_shutdown, raising=False)
+    controller.shutdown()
+    assert controller._shutting_down is True
 
 
