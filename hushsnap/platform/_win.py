@@ -239,3 +239,89 @@ def set_window_shadow(widget, enabled: bool) -> bool:
 def set_window_level(widget, level: int) -> bool:
     """No-op on Windows (fullscreen state handles taskbar coverage)."""
     return False
+
+
+# ── Launch-at-startup (synchronous fallback for the platform API) ───────────
+# The production Windows startup toggle lives in system.startup_manager
+# (async, with MSIX StartupTask support).  These sync helpers cover the
+# unpackaged registry/shortcut path and keep the platform interface complete.
+
+def _startup_shortcut_path() -> Path | None:
+    from ..config import get_startup_reg_name
+    appdata = os.getenv("APPDATA")
+    if not appdata:
+        return None
+    return (
+        Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        / "Startup" / f"{get_startup_reg_name()}.lnk"
+    )
+
+
+def startup_is_enabled() -> bool:
+    """Return True if HushSnap is registered to run at login on Windows."""
+    try:
+        from ..config import get_startup_reg_name
+        import winreg
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+            0,
+            winreg.KEY_READ,
+        ) as key:
+            winreg.QueryValueEx(key, get_startup_reg_name())
+            return True
+    except FileNotFoundError:
+        pass
+    except Exception:
+        logger.debug("startup_is_enabled: registry check failed", exc_info=True)
+
+    try:
+        shortcut = _startup_shortcut_path()
+        return bool(shortcut and shortcut.exists())
+    except Exception:
+        logger.debug("startup_is_enabled: shortcut check failed", exc_info=True)
+        return False
+
+
+def startup_set_enabled(enable: bool) -> bool:
+    """Toggle the Run registry entry / startup shortcut synchronously."""
+    try:
+        from ..config import get_startup_reg_name
+        import winreg
+        key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+        reg_name = get_startup_reg_name()
+
+        try:
+            shortcut = _startup_shortcut_path()
+            if shortcut and shortcut.exists():
+                shortcut.unlink()
+        except Exception:
+            logger.debug("startup_set_enabled: shortcut cleanup failed", exc_info=True)
+
+        if enable:
+            if getattr(sys, "frozen", False):
+                cmd = f'"{sys.executable}"'
+            else:
+                python_dir = Path(sys.executable).parent
+                pythonw = python_dir / "pythonw.exe"
+                if not pythonw.exists():
+                    pythonw = python_dir / "python.exe"
+                entry = (Path(__file__).resolve().parent.parent.parent / "HushSnap.py").resolve()
+                cmd = f'"{pythonw}" "{entry}"'
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_WRITE,
+            ) as key:
+                winreg.SetValueEx(key, reg_name, 0, winreg.REG_SZ, cmd)
+            return True
+
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_WRITE,
+            ) as key:
+                winreg.DeleteValue(key, reg_name)
+        except FileNotFoundError:
+            pass
+        return False
+    except Exception:
+        logger.debug("startup_set_enabled failed", exc_info=True)
+        return False
