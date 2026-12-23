@@ -4,11 +4,8 @@ Provides a single, cached implementation of ``get_working_set_mb()`` so that
 every memory-management checkpoint in the codebase reports consistent numbers
 without re-declaring ctypes signatures on every call.
 
-Windows uses Win32 working-set APIs (including ``SetProcessWorkingSetSize``
-for the post-OCR idle trim).  macOS uses psutil only for RSS/fault/fd
-diagnostics; it deliberately has no trim step (``malloc_zone_pressure_relief``
-was measured to be a no-op on macOS 27 and active ONNX buffers are managed by
-the OS memory subsystem).
+Windows uses Win32 working-set APIs.  macOS uses psutil for RSS/fault/fd
+diagnostics; working-set management is left to the OS memory subsystem.
 """
 
 from __future__ import annotations
@@ -24,11 +21,9 @@ logger = logging.getLogger(__name__)
 _HANDLE: ctypes.c_void_p | None = None
 _INIT_LOCK = threading.Lock()
 _SIZE_T = ctypes.c_size_t
-_SSIZE_T = ctypes.c_ssize_t
 
 # Cached function pointers
 _GET_PROCESS_MEMORY_INFO = None
-_SET_PROCESS_WORKING_SET_SIZE = None
 
 # macOS diagnostics helpers (lazy; psutil is already a runtime dependency)
 _MAC_PROC = None
@@ -60,7 +55,7 @@ class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
 
 def _init() -> ctypes.c_void_p | None:
     """One-time ctypes binding. Returns the current process pseudo-handle."""
-    global _HANDLE, _GET_PROCESS_MEMORY_INFO, _SET_PROCESS_WORKING_SET_SIZE
+    global _HANDLE, _GET_PROCESS_MEMORY_INFO
     if _HANDLE is not None:
         return _HANDLE
 
@@ -86,42 +81,10 @@ def _init() -> ctypes.c_void_p | None:
             ]
             _GET_PROCESS_MEMORY_INFO.restype = ctypes.wintypes.BOOL
 
-            _SET_PROCESS_WORKING_SET_SIZE = kernel32.SetProcessWorkingSetSize
-            _SET_PROCESS_WORKING_SET_SIZE.argtypes = [
-                ctypes.c_void_p,
-                _SSIZE_T,
-                _SSIZE_T,
-            ]
-            _SET_PROCESS_WORKING_SET_SIZE.restype = ctypes.c_int
-
             return _HANDLE
         except Exception:
             logger.debug("Failed to initialise Win32 memory APIs", exc_info=True)
             return None
-
-
-def trim_working_set() -> bool:
-    """Trim the process working set on Windows.
-
-    Windows: ``SetProcessWorkingSetSize(-1, -1)`` moves working-set pages to
-    the standby list.  macOS: intentionally unsupported (returns False);
-    ``malloc_zone_pressure_relief`` was tested and did not reclaim the active
-    ONNX buffers, so macOS relies on OS memory management instead.
-
-    Safe to call from any thread; uses internal locks to ensure Win32 APIs
-    are initialized correctly.
-    """
-    handle = _init()
-    if handle is None or _SET_PROCESS_WORKING_SET_SIZE is None:
-        return False
-
-    try:
-        # Use -1, -1 as specified in Win32 docs to swap as much as possible to the pagefile
-        res = _SET_PROCESS_WORKING_SET_SIZE(handle, -1, -1)
-        return res != 0
-    except Exception:
-        logger.debug("trim_working_set failed", exc_info=True)
-        return False
 
 
 def get_working_set_mb() -> float:

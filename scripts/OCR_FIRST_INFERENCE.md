@@ -1,5 +1,11 @@
 # OCR First-Inference Latency & Buffer Lifecycle
 
+> **Update (2026-12-24):** HushSnap no longer performs forced working-set
+> trimming (`SetProcessWorkingSetSize`) in production; working-set management
+> is left to the OS. The `idle-trim` / `trim_working_set` references below
+> describe the earlier mechanism and its measurements, kept as historical
+> context.
+
 Why the first OCR on a large screenshot is markedly slower than steady-state
 (and a single-line crop is fast even cold), what gets allocated, and why we
 intentionally do **not** add a dummy inference to pre-commit buffers.
@@ -259,8 +265,8 @@ The Windows measurements above do **not** transfer one-to-one to macOS:
   unchanged both immediately after OCR and after a 3 s idle delay. macOS has
   no public equivalent of `SetProcessWorkingSetSize(-1, -1)` for force-evicting
   active working-set pages; the OS compresses/reclaims under memory pressure.
-  The macOS trim path was therefore removed (`OcrController._trim_timer` is
-  only started on Windows; `memory_utils` keeps psutil diagnostics only).
+  (At the time of measurement the macOS trim path was already disabled; the
+  forced-trim mechanism has since been removed on Windows too.)
 - Warm start still holds qualitatively: on a 1280×832, 18-line test image,
   first OCR took ~0.850 s vs warm ~0.785 s; post-trim OCR ~0.793 s (+8 ms,
   noise), because no pages were evicted. The no-op trim call itself took
@@ -270,16 +276,13 @@ The Windows measurements above do **not** transfer one-to-one to macOS:
   time (`top` POWER 0.0); after OCR the ONNX thread pool is idle at ~0.02 % of
   one core.
 - After a full-screen OCR the process footprint stayed at ~383 MB after the
-  first run and ~536 MB after warm runs (vmmap; ONNX buffers retained, not
-  shrinking on trim, stable across repeats).
+  first run and ~536 MB after warm runs (vmmap; ONNX buffers retained, stable
+  across repeats).
 
 ## Key files
 
-- `hushsnap/ocr/ppocr.py` - `get_ppocr_engine` (1291), `release_engine` (1338, dead
-  in prod), `get_ppocr_engine` (1291), `_trim_working_set` (1234)
+- `hushsnap/ocr/ppocr.py` - `get_ppocr_engine`, `release_engine` (dead in prod)
 - `hushsnap/ocr/ocr_service.py` - `OcrService.recognize` (shared pipeline)
-- `hushsnap/system/memory_utils.py` - `trim_working_set`
-  (`SetProcessWorkingSetSize(-1,-1)`)
 - `rapidocr/ch_ppocr_det/utils.py` - `DetPreProcess.resize`
   (limit_side_len=32 keeps big tensors)
 - `ocr_batch/run_ocr.py` - single-image debug entry (times the cold inference)
