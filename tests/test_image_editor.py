@@ -575,44 +575,64 @@ class TestCropHandleVisibility:
         # present in the overlay.
         tool._crop_rect = QtCore.QRect(20, 15, 40, 30)
         tool._redraw_overlay()
-        # Render at 1:1 with origin (0, 0) so image coords == sample coords.
-        editor._effective_scale = lambda: 1.0
-        editor._canvas._image_offset = lambda: QtCore.QPointF(0, 0)
-        size = editor._overlay_pixmap.size()
-        pm = QtGui.QPixmap(size)
-        pm.fill(QtCore.Qt.GlobalColor.transparent)
-        painter = QtGui.QPainter(pm)
+        # The crop border and handles are painted by on_paint() in screen
+        # space (the overlay pixmap only holds the dim bands and rule-of-thirds
+        # guides). Compose both layers exactly as EditorCanvas.paintEvent does.
+        canvas = editor._canvas
+        img = QtGui.QImage(canvas.size(), QtGui.QImage.Format.Format_ARGB32)
+        img.fill(QtCore.Qt.GlobalColor.transparent)
+        painter = QtGui.QPainter(img)
         painter.drawPixmap(0, 0, editor._overlay_pixmap)
-        tool.on_paint(editor._canvas, painter)
+        tool.on_paint(canvas, painter)
         painter.end()
-        return tool, pm.toImage()
+        return tool, img
+
+    def _screen_crop_rect(self, tool):
+        scale = tool._editor._effective_scale()
+        offset = tool._editor._canvas._image_offset()
+        r = tool._crop_rect
+        return (
+            offset.x() + r.left() * scale,
+            offset.y() + r.top() * scale,
+            offset.x() + r.right() * scale,
+            offset.y() + r.bottom() * scale,
+        )
 
     def test_border_is_drawn_in_brand_green(self, editor):
         """The crop rect outline is painted (thick enough to be a solid
         line, not a single anti-aliased ghost pixel)."""
         tool, img = self._rendered_overlay(editor)
-        # Sample along the top edge of the crop rect (y == rect.top).
+        # Sample along the top edge of the crop rect in screen space.
         # A thick green pen leaves a run of brand-green pixels there.
         green = QtGui.QColor("#5FC98A").rgb()
-        top = tool._crop_rect.top()
-        hits = sum(
-            1 for x in range(tool._crop_rect.left(),
-                             tool._crop_rect.right() + 1)
-            if img.pixel(x, top) == green
+        left, top, right, _ = self._screen_crop_rect(tool)
+        best_row_hits = 0
+        for y in range(int(top) - 2, int(top) + 3):
+            hits = sum(
+                1 for x in range(int(left), int(right) + 1)
+                if img.pixel(x, y) == green
+            )
+            best_row_hits = max(best_row_hits, hits)
+        assert best_row_hits >= 10, (
+            f"green border nearly invisible: {best_row_hits} px on top edge"
         )
-        assert hits >= 10, f"green border nearly invisible: {hits} px on top edge"
 
     def test_handles_are_drawn(self, editor):
         """Each handle is a white-filled square at a crop corner / edge
         midpoint. Sampling the corner handle center must find white fill."""
         tool, img = self._rendered_overlay(editor)
-        r = tool._crop_rect
+        left, top, right, bottom = self._screen_crop_rect(tool)
         # Corner handle center sits at the corner itself.
-        for cx, cy in [(r.left(), r.top()), (r.right(), r.bottom())]:
-            pixel = img.pixelColor(cx, cy)
-            assert pixel.red() > 230 and pixel.green() > 230 and pixel.blue() > 230, (
-                f"handle at ({cx},{cy}) not white-filled: {pixel.getRgb()}"
+        for cx, cy in [(left, top), (right, bottom)]:
+            ix, iy = int(round(cx)), int(round(cy))
+            found_white = any(
+                img.pixelColor(x, y).red() > 230
+                and img.pixelColor(x, y).green() > 230
+                and img.pixelColor(x, y).blue() > 230
+                for x in range(ix - 2, ix + 3)
+                for y in range(iy - 2, iy + 3)
             )
+            assert found_white, f"handle at ({cx},{cy}) not white-filled"
 
     def test_hit_radius_covers_visible_handle(self, editor):
         """HANDLE_R is large enough that the grabbable area reaches a
