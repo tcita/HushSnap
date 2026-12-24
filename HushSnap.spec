@@ -20,6 +20,8 @@ a = Analysis(
     datas=bundle_datas,
     hiddenimports=[
 	    'hushsnap',
+	    'hushsnap.platform',
+	    'hushsnap.platform._win',
 	    'hushsnap.ocr',
 	    'hushsnap.ocr.ppocr',
 	    'hushsnap.ocr.engine',

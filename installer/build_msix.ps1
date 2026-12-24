@@ -682,6 +682,14 @@ Write-Host "Configured MSIX package version to '$quadVersion'" -ForegroundColor 
 if (-not $SkipTests) {
     Write-ValidationHeader "Unit tests (pytest)"
 
+    # Run Qt UI tests headless: several tests call .show() on dialogs/popups,
+    # which flashes real windows across the desktop during packaging. The
+    # offscreen platform plugin avoids that (and runs faster) while still
+    # exercising the widget logic. Restore the previous value afterwards so a
+    # dev shell's own setting is not clobbered.
+    $prevQpa = $env:QT_QPA_PLATFORM
+    $env:QT_QPA_PLATFORM = 'offscreen'
+
     # python -m pytest resolves pytest.ini, tests/ and the hushsnap package
     # relative to the cwd, so this must run from the repo root.
     Push-Location $rootDir
@@ -690,6 +698,11 @@ if (-not $SkipTests) {
         $testExit = $LASTEXITCODE
     } finally {
         Pop-Location
+        if ($null -eq $prevQpa) {
+            Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+        } else {
+            $env:QT_QPA_PLATFORM = $prevQpa
+        }
     }
 
     if ($testExit -ne 0) {
