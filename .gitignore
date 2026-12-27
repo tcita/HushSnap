@@ -29,6 +29,9 @@ dist-installer-test/
 # Executables
 *.exe
 
+# macOS Finder metadata
+.DS_Store
+
 # IDE / Editor
 .vscode/
 .vs/
